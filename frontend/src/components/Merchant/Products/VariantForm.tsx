@@ -13,14 +13,13 @@ import { merchantProductHref } from "@/lib/productPath";
 import { availableVariantQuantity } from "@/types/api/variant";
 import type { MerchantApiProductVariant } from "@/types/merchantProduct";
 import EditableImageGallery from "./EditableImageGallery";
+import { merchantInputClassName, withInputError } from "./formStyles";
 import VariantAttributesEditor, {
   type VariantAttributeRow,
 } from "./VariantAttributesEditor";
 import { useEditableImages } from "./useEditableImages";
 
-export const variantFormInputClassName =
-  "rounded-md border border-gray-3 bg-gray-1 placeholder:text-dark-5 w-full py-2.5 px-5 outline-none duration-200 focus:border-transparent focus:shadow-input focus:ring-2 focus:ring-blue/20";
-
+export const variantFormInputClassName = merchantInputClassName;
 type VariantFormState = {
   sku: string;
   /** Major-unit decimal string for the price input. */
@@ -272,7 +271,11 @@ export default function VariantForm({
             clearFieldError("sku");
             setFormError(null);
           }}
-          className={variantFormInputClassName}
+          placeholder="e.g. TSHIRT-001-BLK-M"
+          className={withInputError(
+            variantFormInputClassName,
+            Boolean(fieldErrors.sku)
+          )}
         />
         {fieldErrors.sku ? (
           <p className="mt-2 text-custom-sm text-red">{fieldErrors.sku}</p>
@@ -294,8 +297,11 @@ export default function VariantForm({
             clearFieldError("price");
             setFormError(null);
           }}
-          placeholder="399.99"
-          className={variantFormInputClassName}
+          placeholder="e.g. 29.99"
+          className={withInputError(
+            variantFormInputClassName,
+            Boolean(fieldErrors.price)
+          )}
         />
         <p className="mt-1.5 text-custom-sm text-dark-4">{priceHelper}</p>
         {fieldErrors.price ? (
@@ -317,9 +323,12 @@ export default function VariantForm({
             clearFieldError("quantity");
             setFormError(null);
           }}
-          placeholder="0"
+          placeholder="e.g. 10"
           min={1}
-          className={variantFormInputClassName}
+          className={withInputError(
+            variantFormInputClassName,
+            Boolean(fieldErrors.quantity)
+          )}
         />
         {fieldErrors.quantity ? (
           <p className="mt-2 text-custom-sm text-red">{fieldErrors.quantity}</p>

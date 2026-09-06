@@ -1,13 +1,12 @@
 "use client";
 
+import { merchantInputClassName } from "./formStyles";
+
 export type VariantAttributeRow = {
   key: string;
   name: string;
   value: string;
 };
-
-const inputClassName =
-  "rounded-md border border-gray-3 bg-gray-1 placeholder:text-dark-5 w-full py-2.5 px-5 outline-none duration-200 focus:border-transparent focus:shadow-input focus:ring-2 focus:ring-blue/20";
 
 type VariantAttributesEditorProps = {
   attributes: VariantAttributeRow[];
@@ -65,10 +64,10 @@ export default function VariantAttributesEditor({
               <input
                 type="text"
                 id={`attr-name-${row.key}`}
-                placeholder="color"
+                placeholder="e.g. Color"
                 value={row.name}
                 onChange={(e) => updateRow(index, "name", e.target.value)}
-                className={inputClassName}
+                className={merchantInputClassName}
               />
             </div>
             <div>
@@ -81,10 +80,10 @@ export default function VariantAttributesEditor({
               <input
                 type="text"
                 id={`attr-value-${row.key}`}
-                placeholder="Black"
+                placeholder="e.g. Black"
                 value={row.value}
                 onChange={(e) => updateRow(index, "value", e.target.value)}
-                className={inputClassName}
+                className={merchantInputClassName}
               />
             </div>
             <button

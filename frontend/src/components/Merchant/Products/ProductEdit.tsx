@@ -8,8 +8,11 @@ import { formatMinorToMajorInput } from "@/lib/format";
 import { merchantProductHref } from "@/lib/productPath";
 import type { MerchantApiProduct } from "@/types/merchantProduct";
 import type { SiteCurrency } from "@/types/siteConfig";
+import { sanitizeHtml, stripHtmlToText } from "@/lib/sanitizeHtml";
 import HydrateMerchantProductEditor from "./HydrateMerchantProductEditor";
+import ProductDescriptionEditor from "./ProductDescriptionEditor";
 import ProductImagesEditor from "./ProductImagesEditor";
+import { merchantInputClassName } from "./formStyles";
 import { useEditableImages } from "./useEditableImages";
 
 type ProductFormState = {
@@ -22,9 +25,6 @@ type ProductFormState = {
   inStock: boolean;
 };
 
-const inputClassName =
-  "rounded-md border border-gray-3 bg-gray-1 placeholder:text-dark-5 w-full py-2.5 px-5 outline-none duration-200 focus:border-transparent focus:shadow-input focus:ring-2 focus:ring-blue/20";
-
 function formFromProduct(
   product: MerchantApiProduct,
   minorUnit: number
@@ -32,7 +32,7 @@ function formFromProduct(
   return {
     name: product.name,
     sku: product.sku,
-    description: product.description ?? "",
+    description: sanitizeHtml(product.description ?? ""),
     price: formatMinorToMajorInput(product.price, minorUnit),
     isActive: product.isActive,
     inStock: product.inStock,
@@ -79,7 +79,8 @@ export default function ProductEdit({
     return (
       form.name.trim() !== resolvedProduct.name.trim() ||
       form.sku.trim() !== resolvedProduct.sku.trim() ||
-      form.description.trim() !== (resolvedProduct.description ?? "").trim() ||
+      stripHtmlToText(form.description) !==
+        stripHtmlToText(resolvedProduct.description ?? "") ||
       form.price !== initialPrice ||
       form.isActive !== resolvedProduct.isActive ||
       form.inStock !== resolvedProduct.inStock ||
@@ -156,7 +157,8 @@ export default function ProductEdit({
           onChange={(e) =>
             setForm((prev) => ({ ...prev, name: e.target.value }))
           }
-          className={inputClassName}
+          placeholder="e.g. Premium Cotton T-Shirt"
+          className={merchantInputClassName}
         />
       </div>
 
@@ -170,7 +172,7 @@ export default function ProductEdit({
           name="productSlug"
           value={slugValue}
           readOnly
-          className={inputClassName}
+          className={merchantInputClassName}
         />
       </div>
 
@@ -186,23 +188,18 @@ export default function ProductEdit({
           onChange={(e) =>
             setForm((prev) => ({ ...prev, sku: e.target.value }))
           }
-          className={inputClassName}
+          placeholder="e.g. TSHIRT-001"
+          className={merchantInputClassName}
         />
       </div>
 
       <div className="mb-5">
-        <label htmlFor="productDescription" className="block mb-2.5">
-          Description
-        </label>
-        <textarea
-          id="productDescription"
-          name="productDescription"
-          rows={4}
+        <label className="block mb-2.5">Description</label>
+        <ProductDescriptionEditor
           value={form.description}
-          onChange={(e) =>
-            setForm((prev) => ({ ...prev, description: e.target.value }))
+          onChange={(html) =>
+            setForm((prev) => ({ ...prev, description: html }))
           }
-          className={inputClassName}
         />
       </div>
 
@@ -220,8 +217,8 @@ export default function ProductEdit({
             onChange={(e) =>
               setForm((prev) => ({ ...prev, price: e.target.value }))
             }
-            placeholder="399.99"
-            className={inputClassName}
+            placeholder="e.g. 29.99"
+            className={merchantInputClassName}
           />
           <p className="mt-1.5 text-custom-sm text-dark-4">{priceHelper}</p>
         </div>
@@ -235,7 +232,7 @@ export default function ProductEdit({
             name="productCurrency"
             value={currencyLabel}
             readOnly
-            className={inputClassName}
+            className={merchantInputClassName}
           />
         </div>
       </div>

@@ -23,7 +23,6 @@ func CreateHandler() http.Handler {
 		registerRoutes(r)
 		//registerRoutesWithCtx(r)
 	})
-
 	return registerHandlers(r)
 }
 

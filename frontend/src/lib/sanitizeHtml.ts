@@ -19,6 +19,11 @@ const ALLOWED_TAGS = [
 /**
  * Sanitize untrusted HTML for safe display via dangerouslySetInnerHTML.
  * Strips all tags/attributes outside the strict formatting allowlist.
+ *
+ * TODO(security): Frontend sanitization is not a security boundary. Before
+ * treating merchant-authored product description HTML as trusted persisted
+ * content, add equivalent allowlist sanitization on the backend (create/update
+ * product) so stored HTML cannot bypass the client.
  */
 export function sanitizeHtml(dirty: string): string {
   return DOMPurify.sanitize(dirty, {
