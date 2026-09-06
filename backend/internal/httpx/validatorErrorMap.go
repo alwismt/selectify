@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
@@ -15,10 +16,9 @@ func ValidationErrorsToMap(err error) map[string]string {
 	}
 
 	for _, fe := range ve {
-		field := fe.Field()
+		field := validationFieldPath(fe)
 		tag := fe.Tag()
 
-		// Field-specific errors
 		if fe.Field() == "CountryCode" {
 			switch tag {
 			case "len":
@@ -31,17 +31,17 @@ func ValidationErrorsToMap(err error) map[string]string {
 
 		switch tag {
 		case "required":
-			errors[toSnakeCase(field)] = "This field is required"
+			errors[field] = "This field is required"
 		case "email":
-			errors[toSnakeCase(field)] = "Invalid email address"
+			errors[field] = "Invalid email address"
 		case "min":
-			errors[toSnakeCase(field)] = "Too short"
+			errors[field] = "Too short"
 		case "max":
-			errors[toSnakeCase(field)] = "Too long"
+			errors[field] = "Too long"
 		case "len":
-			errors[toSnakeCase(field)] = "Wrong length"
+			errors[field] = "Wrong length"
 		default:
-			errors[toSnakeCase(field)] = "Invalid value"
+			errors[field] = "Invalid value"
 		}
 	}
 
@@ -57,4 +57,21 @@ func toSnakeCase(s string) string {
 		out = append(out, rune(strings.ToLower(string(r))[0]))
 	}
 	return string(out)
+}
+
+func validationFieldPath(fe validator.FieldError) string {
+	namespace := fe.Namespace()
+	parts := strings.SplitN(namespace, ".", 2)
+	if len(parts) == 2 {
+		namespace = parts[1]
+	}
+
+	namespace = regexp.MustCompile(`\.([A-Z])`).ReplaceAllStringFunc(namespace, func(s string) string {
+		return "." + strings.ToLower(s[1:])
+	})
+
+	if len(namespace) > 0 {
+		namespace = strings.ToLower(namespace[:1]) + namespace[1:]
+	}
+	return namespace
 }

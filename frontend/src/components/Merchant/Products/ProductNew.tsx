@@ -8,7 +8,10 @@ import {
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
-import { parseMajorAmountToMinor } from "@/lib/format";
+import {
+  majorPriceInvalidMessage,
+  parseMajorAmountToMinor,
+} from "@/lib/format";
 import { ACCEPTED_IMAGE_TYPES, validateImageFile } from "@/lib/imageFile";
 import { merchantProductHref } from "@/lib/productPath";
 import type { ApiCategory } from "@/types/category";
@@ -158,7 +161,7 @@ export default function ProductNew({ currency, categories }: ProductNewProps) {
     if (!form.price.trim()) {
       localErrors.price = "This field is required";
     } else if (priceMinor == null) {
-      localErrors.price = "Invalid value";
+      localErrors.price = majorPriceInvalidMessage(minorUnit);
     }
 
     if (selectedCategoryIds.length === 0) {

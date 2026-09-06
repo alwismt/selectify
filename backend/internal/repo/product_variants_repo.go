@@ -24,6 +24,11 @@ type ProductVariantsRepo interface {
 	GetVariantsByIDs(ctx context.Context, variantIDs []uint) (model.ProductVariants, error)
 	ReserveStockForCheckout(ctx context.Context, tx *sqlx.Tx, variantID uint, qty uint) error
 	GetAttrByVariantsIDs(ctx context.Context, variantIDs []uint) (model.ProductVariantAttributes, error)
+
+	/** Merchants **/
+
+	// CreateVariantWithTx creates a new product variant
+	CreateVariantWithTx(ctx context.Context, tx *sqlx.Tx, variant *model.ProductVariant) error
 }
 
 func NewProductVariantRepo(db *db.DatabaseConnection) ProductVariantsRepo {
@@ -237,5 +242,18 @@ func (r *productVariantsRepo) ReserveStockForCheckout(ctx context.Context, tx *s
 	if rows == 0 {
 		return logger.Errorf(ctx, nil, "insufficient stock for variant %d", variantID)
 	}
+	return nil
+}
+
+func (r *productVariantsRepo) CreateVariantWithTx(ctx context.Context, tx *sqlx.Tx, variant *model.ProductVariant) error {
+	const q = `INSERT INTO product_variants (product_id, sku, price_amount, stock_qty, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, now(), now())
+		RETURNING id`
+
+	if err := tx.QueryRowContext(ctx, q, variant.ProductID, variant.SKU, variant.PriceAmount,
+		variant.StockQty).Scan(&variant.ID); err != nil {
+		return logger.Errorf(ctx, err, "failed to create product variant")
+	}
+
 	return nil
 }

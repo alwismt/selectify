@@ -4,7 +4,11 @@ import { FormEvent, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSiteConfig } from "@/app/context/SiteConfigContext";
 import { imagesFromVariantFiles } from "@/lib/editableImage";
-import { formatMinorToMajorInput } from "@/lib/format";
+import {
+  formatMinorToMajorInput,
+  majorPriceInvalidMessage,
+  parseMajorAmountToMinor,
+} from "@/lib/format";
 import { merchantProductHref } from "@/lib/productPath";
 import { availableVariantQuantity } from "@/types/api/variant";
 import type { MerchantApiProductVariant } from "@/types/merchantProduct";
@@ -32,6 +36,8 @@ type VariantFormProps = {
   variant?: MerchantApiProductVariant;
 };
 
+const KNOWN_FIELD_KEYS = ["sku", "price", "quantity"] as const;
+
 let attributeKey = 0;
 
 function nextAttributeKey(): string {
@@ -47,7 +53,7 @@ function formFromVariant(
     return {
       sku: "",
       priceAmount: "",
-      stockQuantity: "0",
+      stockQuantity: "",
       attributes: [{ key: nextAttributeKey(), name: "", value: "" }],
     };
   }
@@ -79,6 +85,9 @@ export default function VariantForm({
   const [form, setForm] = useState<VariantFormState>(() =>
     formFromVariant(variant, minorUnit)
   );
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const {
     images,
     error: imageError,
@@ -104,7 +113,7 @@ export default function VariantForm({
 
   const isDirty = useMemo(() => {
     const initial = formFromVariant(variant, minorUnit);
-    return (
+    const formDirty =
       form.sku !== initial.sku ||
       form.priceAmount !== initial.priceAmount ||
       form.stockQuantity !== initial.stockQuantity ||
@@ -113,10 +122,18 @@ export default function VariantForm({
         (row, index) =>
           row.name !== initial.attributes[index]?.name ||
           row.value !== initial.attributes[index]?.value
-      ) ||
-      imagesDirty
-    );
-  }, [form, variant, minorUnit, imagesDirty]);
+      );
+    return formDirty || (mode === "edit" && imagesDirty);
+  }, [form, variant, minorUnit, imagesDirty, mode]);
+
+  const clearFieldError = (key: string) => {
+    setFieldErrors((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
 
   const handleCancel = () => {
     if (
@@ -128,19 +145,101 @@ export default function VariantForm({
     router.push(detailsHref);
   };
 
-  const handleSubmit = (event: FormEvent) => {
+  const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    if (mode !== "create" || isSubmitting) return;
+
+    setFormError(null);
+
+    const localErrors: Record<string, string> = {};
+    if (!form.sku.trim()) {
+      localErrors.sku = "This field is required";
+    }
+
+    const priceMinor = parseMajorAmountToMinor(form.priceAmount, minorUnit);
+    if (!form.priceAmount.trim()) {
+      localErrors.price = "This field is required";
+    } else if (priceMinor == null) {
+      localErrors.price = majorPriceInvalidMessage(minorUnit);
+    }
+
+    const quantityRaw = form.stockQuantity.trim();
+    const quantity = Number(quantityRaw);
+    if (!quantityRaw) {
+      localErrors.quantity = "This field is required";
+    } else if (!Number.isInteger(quantity) || quantity <= 0) {
+      localErrors.quantity = "Invalid value";
+    }
+
+    if (Object.keys(localErrors).length > 0) {
+      setFieldErrors(localErrors);
+      return;
+    }
+
+    setIsSubmitting(true);
+    setFieldErrors({});
+
+    try {
+      const res = await fetch(`/api/merchant/products/${productId}/variants`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          sku: form.sku.trim(),
+          price: priceMinor,
+          quantity,
+          attributes: form.attributes
+            .filter((a) => a.name.trim() && a.value.trim())
+            .map((a) => ({ name: a.name.trim(), value: a.value.trim() })),
+        }),
+      });
+
+      const data: unknown = await res.json().catch(() => null);
+
+      if (res.status === 400) {
+        if (
+          data &&
+          typeof data === "object" &&
+          !Array.isArray(data) &&
+          Object.values(data).every((v) => typeof v === "string")
+        ) {
+          const fieldErrorsMap = data as Record<string, string>;
+          setFieldErrors(fieldErrorsMap);
+          const unknown = Object.entries(fieldErrorsMap).filter(
+            ([key]) =>
+              !(KNOWN_FIELD_KEYS as readonly string[]).includes(key)
+          );
+          if (unknown.length > 0) {
+            setFormError(unknown.map(([, message]) => message).join(" "));
+          }
+          return;
+        }
+        setFormError("Validation failed. Please check your input.");
+        return;
+      }
+
+      if (res.status !== 201) {
+        setFormError("Failed to create variant. Please try again.");
+        return;
+      }
+
+      router.push(detailsHref);
+      router.refresh();
+    } catch {
+      setFormError("Failed to create variant. Please try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const title = mode === "create" ? "Add Variant" : "Edit Variant";
   const saveLabel = mode === "create" ? "Add Variant" : "Save Variant";
   const helperText =
-    mode === "create"
-      ? "Adding a variant is not available yet."
-      : "Variant updates are not available yet.";
+    mode === "edit" ? "Variant updates are not available yet." : null;
   const priceHelper = currency
     ? `Enter amount in ${currency.code} (e.g. 399.99).`
     : "Enter the price in major units.";
+  const submitDisabled = mode === "edit" || isSubmitting;
 
   return (
     <form
@@ -168,9 +267,16 @@ export default function VariantForm({
           id="variantSku"
           name="variantSku"
           value={form.sku}
-          onChange={(e) => setForm((prev) => ({ ...prev, sku: e.target.value }))}
+          onChange={(e) => {
+            setForm((prev) => ({ ...prev, sku: e.target.value }));
+            clearFieldError("sku");
+            setFormError(null);
+          }}
           className={variantFormInputClassName}
         />
+        {fieldErrors.sku ? (
+          <p className="mt-2 text-custom-sm text-red">{fieldErrors.sku}</p>
+        ) : null}
       </div>
 
       <div className="mb-5">
@@ -183,13 +289,18 @@ export default function VariantForm({
           id="variantPrice"
           name="variantPrice"
           value={form.priceAmount}
-          onChange={(e) =>
-            setForm((prev) => ({ ...prev, priceAmount: e.target.value }))
-          }
+          onChange={(e) => {
+            setForm((prev) => ({ ...prev, priceAmount: e.target.value }));
+            clearFieldError("price");
+            setFormError(null);
+          }}
           placeholder="399.99"
           className={variantFormInputClassName}
         />
         <p className="mt-1.5 text-custom-sm text-dark-4">{priceHelper}</p>
+        {fieldErrors.price ? (
+          <p className="mt-2 text-custom-sm text-red">{fieldErrors.price}</p>
+        ) : null}
       </div>
 
       <div className="mb-5">
@@ -201,11 +312,18 @@ export default function VariantForm({
           id="variantStock"
           name="variantStock"
           value={form.stockQuantity}
-          onChange={(e) =>
-            setForm((prev) => ({ ...prev, stockQuantity: e.target.value }))
-          }
+          onChange={(e) => {
+            setForm((prev) => ({ ...prev, stockQuantity: e.target.value }));
+            clearFieldError("quantity");
+            setFormError(null);
+          }}
+          placeholder="0"
+          min={1}
           className={variantFormInputClassName}
         />
+        {fieldErrors.quantity ? (
+          <p className="mt-2 text-custom-sm text-red">{fieldErrors.quantity}</p>
+        ) : null}
       </div>
 
       {mode === "edit" && (
@@ -255,25 +373,37 @@ export default function VariantForm({
         }
       />
 
-      <EditableImageGallery
-        title="Variant Images"
-        size="md"
-        images={images}
-        onAdd={addFiles}
-        onRemove={remove}
-        onSetPrimary={setPrimary}
-        error={imageError}
-      />
+      {mode === "edit" ? (
+        <EditableImageGallery
+          title="Variant Images"
+          size="md"
+          images={images}
+          onAdd={addFiles}
+          onRemove={remove}
+          onSetPrimary={setPrimary}
+          error={imageError}
+        />
+      ) : null}
 
-      <p className="mt-8 mb-4 text-custom-sm text-dark-4">{helperText}</p>
+      {formError ? (
+        <p className="mt-8 mb-4 text-custom-sm text-red">{formError}</p>
+      ) : helperText ? (
+        <p className="mt-8 mb-4 text-custom-sm text-dark-4">{helperText}</p>
+      ) : (
+        <div className="mt-8 mb-4" />
+      )}
 
       <div className="flex flex-wrap gap-3">
         <button
           type="submit"
-          disabled
-          className="inline-flex font-medium text-white py-3 px-7 rounded-md bg-gray-4 cursor-not-allowed"
+          disabled={submitDisabled}
+          className={
+            submitDisabled
+              ? "inline-flex font-medium text-white py-3 px-7 rounded-md bg-gray-4 cursor-not-allowed"
+              : "inline-flex font-medium text-white bg-blue py-3 px-7 rounded-md ease-out duration-200 hover:bg-blue-dark"
+          }
         >
-          {saveLabel}
+          {isSubmitting ? "Saving…" : saveLabel}
         </button>
         <button
           type="button"
