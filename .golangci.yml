@@ -1,0 +1,18 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  enable:
+    - govt
+    - static-check
+    - assignees
+    - unused
+    - errcheck
+
+  exclusions:
+    paths:
+      - frontend
+      - database
+      - deploy
