@@ -30,3 +30,9 @@ deploy/dev/cert/
 
 # macOS
 .DS_Store
+# Expo
+.expo/
+mobile/.expo/
+
+# pnpm
+.pnpm-store/
