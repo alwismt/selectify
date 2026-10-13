@@ -17,16 +17,23 @@ type CartService interface {
 }
 
 type cartService struct {
-	cartRepo     repo.CartRepo
-	productRepo  repo.ProductRepo
-	variantsRepo repo.ProductVariantsRepo
+	cartRepo           repo.CartRepo
+	productRepo        repo.ProductRepo
+	variantsRepo       repo.ProductVariantsRepo
+	productOptionsRepo repo.ProductOptionsRepo
 }
 
-func NewCartService(cartRepo repo.CartRepo, productRepo repo.ProductRepo, variantsRepo repo.ProductVariantsRepo) CartService {
+func NewCartService(
+	cartRepo repo.CartRepo,
+	productRepo repo.ProductRepo,
+	variantsRepo repo.ProductVariantsRepo,
+	productOptionsRepo repo.ProductOptionsRepo,
+) CartService {
 	return &cartService{
-		cartRepo:     cartRepo,
-		productRepo:  productRepo,
-		variantsRepo: variantsRepo,
+		cartRepo:           cartRepo,
+		productRepo:        productRepo,
+		variantsRepo:       variantsRepo,
+		productOptionsRepo: productOptionsRepo,
 	}
 }
 
@@ -128,14 +135,14 @@ func (cs *cartService) GetCartItems(ctx context.Context, s *model.User) (*respon
 		variantMap[v.ID] = v
 	}
 
-	attrs, err := cs.variantsRepo.GetAttrByVariantsIDs(ctx, ids)
+	optionValues, err := cs.productOptionsRepo.GetOptionValuesByVariantIDs(ctx, ids)
 	if err != nil {
-		return nil, logger.Errorf(ctx, err, "failed to get protocol variants for ids %v", ids)
+		return nil, logger.Errorf(ctx, err, "failed to get option values for variants %v", ids)
 	}
 
-	for _, a := range attrs {
-		if v := variantMap[a.VariantID]; v != nil {
-			v.ProductVariantAttributes = append(v.ProductVariantAttributes, a)
+	for _, ov := range optionValues {
+		if v := variantMap[ov.VariantID]; v != nil {
+			v.ProductVariantOptionValues = append(v.ProductVariantOptionValues, ov)
 		}
 	}
 
@@ -178,8 +185,8 @@ func (cs *cartService) buildCartResponse(crItems model.CartItems, variantMap map
 		}
 
 		attributes := make(map[string]string)
-		for _, attr := range variant.ProductVariantAttributes {
-			attributes[attr.Name] = attr.Value
+		for _, ov := range variant.ProductVariantOptionValues {
+			attributes[ov.Name] = ov.Value
 		}
 
 		var itemPrice uint64

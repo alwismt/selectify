@@ -3,18 +3,18 @@ package app
 import "alwis.dev/selectify/internal/repo"
 
 type Repo struct {
-	CountryRepo                  repo.CountryRepo
-	CategoryRepo                 repo.CategoryRepo
-	MerchantRepo                 repo.MerchantRepo
-	ProductRepo                  repo.ProductRepo
-	ProductFileRepo              repo.ProductFileRepo
-	ProductVariantsRepo          repo.ProductVariantsRepo
-	ProductVariantAttributesRepo repo.ProductVariantAttributesRepo
-	TxRepo                       repo.TransactionRepo
-	UserRepo                     repo.UserRepo
-	UserDeviceRepo               repo.UserDeviceRepo
-	UserSessionRepo              repo.UserSessionRepo
-	UserRoleRepo                 repo.UserRoleRepo
+	CountryRepo         repo.CountryRepo
+	CategoryRepo        repo.CategoryRepo
+	MerchantRepo        repo.MerchantRepo
+	ProductRepo         repo.ProductRepo
+	ProductFileRepo     repo.ProductFileRepo
+	ProductVariantsRepo repo.ProductVariantsRepo
+	ProductOptionsRepo  repo.ProductOptionsRepo
+	TxRepo              repo.TransactionRepo
+	UserRepo            repo.UserRepo
+	UserDeviceRepo      repo.UserDeviceRepo
+	UserSessionRepo     repo.UserSessionRepo
+	UserRoleRepo        repo.UserRoleRepo
 }
 
 func NewRepository() *Repo {
@@ -25,7 +25,7 @@ func NewRepository() *Repo {
 	r.ProductRepo = repo.NewProductRepo(appEnv.dbConn)
 	r.ProductVariantsRepo = repo.NewProductVariantRepo(appEnv.dbConn)
 	r.ProductFileRepo = repo.NewProductFileRepo(appEnv.dbConn)
-	r.ProductVariantAttributesRepo = repo.NewProductVariantAttributesRepo(appEnv.dbConn)
+	r.ProductOptionsRepo = repo.NewProductOptionsRepo(appEnv.dbConn)
 	r.TxRepo = repo.NewTransactionRepository(appEnv.dbConn)
 	r.UserRepo = repo.NewUserRepo(appEnv.dbConn)
 	r.UserDeviceRepo = repo.NewUserDeviceRepo(appEnv.dbConn)

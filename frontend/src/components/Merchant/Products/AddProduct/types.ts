@@ -43,6 +43,13 @@ export type WizardState = {
   optionImages: Record<string, EditableImage[]>;
   fieldErrors: Record<string, string>;
   formError: string | null;
+  /** Retained after successful product create for multi-request recovery. */
+  createdProductId: number | null;
+  /** Which submit stage last failed (for recovery messaging). */
+  failedStage: "product" | "options" | "variants" | null;
+  /** SKUs already created successfully (skip on retry). */
+  createdVariantSkus: string[];
+  isSubmitting: boolean;
 };
 
 export {
@@ -90,5 +97,9 @@ export function createInitialWizardState(): WizardState {
     optionImages: {},
     fieldErrors: {},
     formError: null,
+    createdProductId: null,
+    failedStage: null,
+    createdVariantSkus: [],
+    isSubmitting: false,
   };
 }

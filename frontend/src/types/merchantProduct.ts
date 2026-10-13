@@ -19,11 +19,14 @@ export type MerchantApiProduct = {
   productFile?: ApiProductFile | null;
 };
 
-export type MerchantApiVariantAttribute = {
-  id: number;
+/** Flat option selection on a merchant variant (GET variants). */
+export type MerchantApiVariantOptionValue = {
   variant_id: number;
+  option_id: number;
+  option_value_id: number;
   name: string;
   value: string;
+  position: number;
 };
 
 export type MerchantApiVariantFile = {
@@ -46,6 +49,22 @@ export type MerchantApiProductVariant = {
   updated_at: string;
   stock_quantity: number;
   reserved_quantity: number;
-  product_variant_attributes: MerchantApiVariantAttribute[];
+  product_variant_option_values: MerchantApiVariantOptionValue[];
   files: MerchantApiVariantFile[];
+};
+
+export type MerchantApiProductOptionValue = {
+  id: number;
+  option_id: number;
+  value: string;
+  position: number;
+};
+
+/** Product-level option (GET/POST /merchant/products/{id}/options). */
+export type MerchantApiProductOption = {
+  id: number;
+  product_id: number;
+  name: string;
+  position: number;
+  product_option_values?: MerchantApiProductOptionValue[];
 };

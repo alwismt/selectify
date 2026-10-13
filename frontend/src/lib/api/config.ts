@@ -29,6 +29,10 @@ export function merchantProductVariants(productId: number): string {
   return `/merchant/products/${productId}/variants`;
 }
 
+export function merchantProductOptions(productId: number): string {
+  return `/merchant/products/${productId}/options`;
+}
+
 export function productById(productId: number): string {
   return `/products/${productId}`;
 }

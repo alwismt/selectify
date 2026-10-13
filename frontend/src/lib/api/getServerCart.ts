@@ -53,7 +53,7 @@ async function fetchVariantsForCart(
     if (!Array.isArray(raw)) return [];
     return raw.map((v) => ({
       ...v,
-      product_variant_attributes: v.product_variant_attributes ?? [],
+      product_variant_option_values: v.product_variant_option_values ?? [],
       files: v.files ?? [],
     }));
   } catch {

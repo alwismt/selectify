@@ -9,6 +9,7 @@ import type {
 } from "@/types/merchantProduct";
 import { availableVariantQuantity } from "@/types/api/variant";
 import type { SiteCurrency } from "@/types/siteConfig";
+import { formatOptionLabel } from "@/lib/variantOptions";
 import AddVariantButton from "./AddVariantButton";
 import EditProductButton from "./EditProductButton";
 import HydrateMerchantProductEditor from "./HydrateMerchantProductEditor";
@@ -26,11 +27,6 @@ function stockLabel(inStock: boolean): string {
   return inStock ? "In stock" : "Out of stock";
 }
 
-function capitalizeAttributeName(name: string): string {
-  if (!name) return name;
-  return name.charAt(0).toUpperCase() + name.slice(1);
-}
-
 function pickVariantFile(
   files: MerchantApiVariantFile[]
 ): MerchantApiVariantFile | null {
@@ -43,9 +39,7 @@ function pickVariantFile(
 }
 
 function variantIdentityLabel(variant: MerchantApiProductVariant): string {
-  return (variant.product_variant_attributes ?? [])
-    .map((attr) => `${capitalizeAttributeName(attr.name)}: ${attr.value}`)
-    .join(", ");
+  return formatOptionLabel(variant.product_variant_option_values);
 }
 
 export default function MerchantProductDetails({
@@ -198,21 +192,14 @@ export default function MerchantProductDetails({
                             size="sm"
                           />
                           <div className="min-w-0">
-                            {(variant.product_variant_attributes ?? [])
-                              .length === 0 ? (
+                            {identity ? (
+                              <p className="text-custom-sm text-dark">
+                                {identity}
+                              </p>
+                            ) : (
                               <span className="text-custom-sm text-dark-4">
                                 —
                               </span>
-                            ) : (
-                              variant.product_variant_attributes.map((attr) => (
-                                <p
-                                  key={attr.id}
-                                  className="text-custom-sm text-dark"
-                                >
-                                  {capitalizeAttributeName(attr.name)}:{" "}
-                                  {attr.value}
-                                </p>
-                              ))
                             )}
                           </div>
                         </div>

@@ -20,6 +20,11 @@ var (
 	ErrUnauthorized   = errors.New("unauthorized")
 	ErrForbidden      = errors.New("forbidden")
 	ErrBadRequest     = errors.New("bad_request")
+
+	ErrInvalidOptionValues     = errors.New("Invalid option values for this product")
+	ErrDuplicateOptionValueID  = errors.New("Duplicate option value selected")
+	ErrMultipleValuesForOption = errors.New("Only one value can be selected per option")
+	ErrOptionValueNotFound     = errors.New("Option value does not exist")
 )
 
 var (
@@ -87,15 +92,29 @@ func ParseError(err error) string {
 		}
 	}
 
+	switch {
+	case errors.Is(err, ErrInvalidOptionValues),
+		errors.Is(err, ErrDuplicateOptionValueID),
+		errors.Is(err, ErrMultipleValuesForOption),
+		errors.Is(err, ErrOptionValueNotFound):
+		return err.Error()
+	}
+
 	return "Something went wrong"
 }
 
 func uniqueConstraintMessage(constraint string) string {
 	switch constraint {
-	case "uq_variant_attrs":
-		return "Variant attribute already exists"
 	case "product_variants_sku_key":
 		return "SKU already exists"
+	case "product_variant_option_values_pkey":
+		return "Only one value can be selected per option"
+	case "uq_product_variant_option_values_variant_value":
+		return "Option value already linked to this variant"
+	case "uq_product_options_product_name":
+		return "Option name already exists for this product"
+	case "uq_product_option_values_option_value":
+		return "Option value already exists"
 	default:
 		return "This value already exists"
 	}

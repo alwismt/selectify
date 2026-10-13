@@ -9,6 +9,7 @@ type SVC struct {
 	StorageService         service.StorageService
 	ProductService         service.ProductService
 	ProductFileService     service.ProductFileService
+	ProductOptionsService  service.ProductOptionsService
 	ProductVariantsService service.ProductVariantsService
 }
 
@@ -23,7 +24,11 @@ func NewService() *SVC {
 	svc.ProductService = service.NewProductService(svc.StorageService, svc.CategoryService, appEnv.repo.ProductRepo,
 		appEnv.repo.ProductFileRepo, appEnv.repo.TxRepo)
 	svc.ProductFileService = service.NewProductFileService(appEnv.repo.ProductFileRepo)
-	svc.ProductVariantsService = service.NewProductVariantsService(appEnv.repo.ProductVariantsRepo,
-		appEnv.repo.ProductFileRepo, appEnv.repo.ProductVariantAttributesRepo, appEnv.repo.TxRepo)
+	svc.ProductOptionsService = service.NewProductOptionsService(appEnv.repo.ProductOptionsRepo, appEnv.repo.TxRepo)
+	svc.ProductVariantsService = service.NewProductVariantsService(
+		appEnv.repo.ProductVariantsRepo,
+		appEnv.repo.ProductOptionsRepo,
+		appEnv.repo.TxRepo,
+	)
 	return svc
 }

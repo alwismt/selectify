@@ -1,11 +1,13 @@
 import type { ApiProductFile } from "@/types/product";
 
-/** Backend product_variant_attributes item */
-export type ApiVariantAttribute = {
-  id: number;
+/** Flat option selection on a variant (GET variants). */
+export type ApiVariantOptionValue = {
   variant_id: number;
+  option_id: number;
+  option_value_id: number;
   name: string;
   value: string;
+  position: number;
 };
 
 /** Backend variant shape (GET /products/{product_id}/variants) */
@@ -19,7 +21,7 @@ export type ApiVariant = {
   updated_at: string;
   stock_quantity: number;
   reserved_quantity: number;
-  product_variant_attributes: ApiVariantAttribute[];
+  product_variant_option_values: ApiVariantOptionValue[];
   files: ApiProductFile[];
 };
 

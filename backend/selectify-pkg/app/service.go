@@ -37,11 +37,18 @@ func NewService() *SVC {
 		appEnv.repo.ProductFileRepo,
 		appEnv.repo.TxRepo)
 
-	svc.ProductVariantsService = service.NewProductVariantsService(appEnv.repo.ProductVariantsRepo,
-		appEnv.repo.ProductFileRepo,
-		appEnv.repo.ProductVariantAttributesRepo, appEnv.repo.TxRepo)
+	svc.ProductVariantsService = service.NewProductVariantsService(
+		appEnv.repo.ProductVariantsRepo,
+		appEnv.repo.ProductOptionsRepo,
+		appEnv.repo.TxRepo,
+	)
 
-	svc.CartService = service.NewCartService(appEnv.repo.CartRepo, appEnv.repo.ProductRepo, appEnv.repo.ProductVariantsRepo)
+	svc.CartService = service.NewCartService(
+		appEnv.repo.CartRepo,
+		appEnv.repo.ProductRepo,
+		appEnv.repo.ProductVariantsRepo,
+		appEnv.repo.ProductOptionsRepo,
+	)
 	svc.OrderService = service.NewOrderService(svc.CartService, appEnv.repo.OrderRepo, appEnv.repo.TxRepo,
 		appEnv.repo.ProductVariantsRepo, appEnv.grpcCli.PaymentClient, appEnv.repo.UserAddressRepo, appEnv.repo.CurrencyRepo)
 	svc.PaymentService = service.NewPaymentService(appEnv.repo.OrderRepo, appEnv.repo.PaymentRepo)

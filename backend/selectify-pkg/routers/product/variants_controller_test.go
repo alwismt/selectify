@@ -33,7 +33,7 @@ func TestController_GetVariantsForProduct(t *testing.T) {
 		var expectedCount int
 		err = ts.DB.RwDb.Get(&expectedCount, `
 			SELECT COUNT(*) FROM product_variants 
-			WHERE product_id = $1 AND deleted_at IS NULL AND is_active = TRUE`, expectedProduct.ID)
+			WHERE product_id = $1 AND deleted_at IS NULL`, expectedProduct.ID)
 		require.NoError(t, err)
 
 		require.Len(t, *variants, expectedCount)
@@ -43,7 +43,6 @@ func TestController_GetVariantsForProduct(t *testing.T) {
 				require.Equal(t, expectedProduct.ID, variant.ProductID)
 				require.NotEmpty(t, variant.SKU)
 				require.NotZero(t, variant.ID)
-				require.True(t, variant.IsActive)
 			}
 		}
 	})
@@ -51,7 +50,7 @@ func TestController_GetVariantsForProduct(t *testing.T) {
 	t.Run("NoVariants", func(t *testing.T) {
 		expectedProducts := new(model.Products)
 		err := ts.DB.RwDb.Select(expectedProducts, `SELECT * FROM product WHERE product_id NOT IN (
-			SELECT DISTINCT product_id FROM product_variants WHERE deleted_at IS NULL AND is_active = TRUE
+			SELECT DISTINCT product_id FROM product_variants WHERE deleted_at IS NULL
 		) LIMIT 1`)
 		if err != nil || len(*expectedProducts) == 0 {
 			t.Skip("No product without variants found")

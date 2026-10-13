@@ -17,9 +17,10 @@ func testCreateProduct(t *testing.T) *model.Product {
 	sku := fmt.Sprintf("TSET-SKU-%d", rand.Int())
 
 	insertQuery := `INSERT INTO product (sku, name, description, slug, price_amount, currency, is_active, in_stock)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		RETURNING product_id, sku, name, description, slug, price_amount::bigint AS price_amount, is_active, in_stock, created_at, updated_at, deleted_at`
 
-	err := dbConn.QueryRowx(insertQuery, sku, "Test Product", description, slug, 99.99, "EUR", true, true).StructScan(product)
+	err := dbConn.QueryRowx(insertQuery, sku, "Test Product", description, slug, 9999, "EUR", true, true).StructScan(product)
 	require.NoError(t, err)
 
 	t.Cleanup(func() {
@@ -40,10 +41,8 @@ func TestProductRepo_GetProductByID(t *testing.T) {
 	require.Equal(t, expectedProduct.Name, product.Name)
 	require.NotNil(t, product.Description)
 	require.Equal(t, *expectedProduct.Description, *product.Description)
-	require.NotNil(t, product.Slug)
-	require.Equal(t, *expectedProduct.Slug, *product.Slug)
+	require.Equal(t, expectedProduct.Slug, product.Slug)
 	require.Equal(t, expectedProduct.PriceAmount, product.PriceAmount)
-	require.Equal(t, expectedProduct.Currency, product.Currency)
 	require.Equal(t, expectedProduct.IsActive, product.IsActive)
 	require.Equal(t, expectedProduct.InStock, product.InStock)
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSiteConfig } from "@/app/context/SiteConfigContext";
 import { imagesFromVariantFiles } from "@/lib/editableImage";
@@ -10,22 +11,30 @@ import {
   parseMajorAmountToMinor,
 } from "@/lib/format";
 import { merchantProductHref } from "@/lib/productPath";
+import {
+  formatOptionLabel,
+  isSyntheticProductOption,
+  sortByPosition,
+  visibleProductOptions,
+} from "@/lib/variantOptions";
 import { availableVariantQuantity } from "@/types/api/variant";
-import type { MerchantApiProductVariant } from "@/types/merchantProduct";
+import type {
+  MerchantApiProductOption,
+  MerchantApiProductVariant,
+} from "@/types/merchantProduct";
 import EditableImageGallery from "./EditableImageGallery";
 import { merchantInputClassName, withInputError } from "./formStyles";
-import VariantAttributesEditor, {
-  type VariantAttributeRow,
-} from "./VariantAttributesEditor";
 import { useEditableImages } from "./useEditableImages";
 
 export const variantFormInputClassName = merchantInputClassName;
+
 type VariantFormState = {
   sku: string;
   /** Major-unit decimal string for the price input. */
   priceAmount: string;
   stockQuantity: string;
-  attributes: VariantAttributeRow[];
+  /** option_id → option_value_id */
+  selectedByOptionId: Record<number, number>;
 };
 
 type VariantFormProps = {
@@ -35,14 +44,7 @@ type VariantFormProps = {
   variant?: MerchantApiProductVariant;
 };
 
-const KNOWN_FIELD_KEYS = ["sku", "price", "quantity"] as const;
-
-let attributeKey = 0;
-
-function nextAttributeKey(): string {
-  attributeKey += 1;
-  return `attr-${attributeKey}`;
-}
+const KNOWN_FIELD_KEYS = ["sku", "price", "quantity", "option_value_ids"] as const;
 
 function formFromVariant(
   variant: MerchantApiProductVariant | undefined,
@@ -53,22 +55,20 @@ function formFromVariant(
       sku: "",
       priceAmount: "",
       stockQuantity: "",
-      attributes: [{ key: nextAttributeKey(), name: "", value: "" }],
+      selectedByOptionId: {},
     };
+  }
+
+  const selectedByOptionId: Record<number, number> = {};
+  for (const ov of variant.product_variant_option_values ?? []) {
+    selectedByOptionId[ov.option_id] = ov.option_value_id;
   }
 
   return {
     sku: variant.sku,
     priceAmount: formatMinorToMajorInput(variant.price_amount, minorUnit),
     stockQuantity: String(variant.stock_quantity),
-    attributes:
-      (variant.product_variant_attributes ?? []).length === 0
-        ? [{ key: nextAttributeKey(), name: "", value: "" }]
-        : variant.product_variant_attributes.map((attr) => ({
-            key: String(attr.id),
-            name: attr.name,
-            value: attr.value,
-          })),
+    selectedByOptionId,
   };
 }
 
@@ -87,6 +87,12 @@ export default function VariantForm({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [options, setOptions] = useState<MerchantApiProductOption[] | null>(
+    mode === "create" ? null : []
+  );
+  const [optionsError, setOptionsError] = useState<string | null>(null);
+  const [optionsLoading, setOptionsLoading] = useState(mode === "create");
+
   const {
     images,
     error: imageError,
@@ -95,6 +101,61 @@ export default function VariantForm({
     setPrimary,
     isDirty: imagesDirty,
   } = useEditableImages(imagesFromVariantFiles(variant?.files ?? []));
+
+  useEffect(() => {
+    if (mode !== "create") return;
+    let cancelled = false;
+    (async () => {
+      setOptionsLoading(true);
+      setOptionsError(null);
+      try {
+        const res = await fetch(
+          `/api/merchant/products/${productId}/options`,
+          { method: "GET", credentials: "include", cache: "no-store" }
+        );
+        if (!res.ok) {
+          if (!cancelled) {
+            setOptionsError("Unable to load product options.");
+            setOptions([]);
+          }
+          return;
+        }
+        const data: unknown = await res.json();
+        if (!cancelled) {
+          setOptions(Array.isArray(data) ? (data as MerchantApiProductOption[]) : []);
+        }
+      } catch {
+        if (!cancelled) {
+          setOptionsError("Unable to load product options.");
+          setOptions([]);
+        }
+      } finally {
+        if (!cancelled) setOptionsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, productId]);
+
+  const realOptions = useMemo(
+    () => visibleProductOptions(options ?? []),
+    [options]
+  );
+  const syntheticOnly = useMemo(() => {
+    if (!options || options.length === 0) return false;
+    return options.every(isSyntheticProductOption);
+  }, [options]);
+  const noOptionsConfigured =
+    mode === "create" &&
+    !optionsLoading &&
+    options !== null &&
+    options.length === 0;
+  const canCreate =
+    mode === "create" &&
+    !optionsLoading &&
+    !optionsError &&
+    (realOptions.length > 0 || syntheticOnly);
 
   const reservedQuantity = variant?.reserved_quantity ?? 0;
   const stockQuantity = Number(form.stockQuantity);
@@ -110,18 +171,18 @@ export default function VariantForm({
     ? merchantProductHref(productId, productSlug)
     : "/merchant/products";
 
+  const editOptionLabel = formatOptionLabel(
+    variant?.product_variant_option_values
+  );
+
   const isDirty = useMemo(() => {
     const initial = formFromVariant(variant, minorUnit);
     const formDirty =
       form.sku !== initial.sku ||
       form.priceAmount !== initial.priceAmount ||
       form.stockQuantity !== initial.stockQuantity ||
-      form.attributes.length !== initial.attributes.length ||
-      form.attributes.some(
-        (row, index) =>
-          row.name !== initial.attributes[index]?.name ||
-          row.value !== initial.attributes[index]?.value
-      );
+      JSON.stringify(form.selectedByOptionId) !==
+        JSON.stringify(initial.selectedByOptionId);
     return formDirty || (mode === "edit" && imagesDirty);
   }, [form, variant, minorUnit, imagesDirty, mode]);
 
@@ -144,9 +205,26 @@ export default function VariantForm({
     router.push(detailsHref);
   };
 
+  const resolveOptionValueIds = (): number[] | null => {
+    if (syntheticOnly && options) {
+      const synthetic = sortByPosition(options).find(isSyntheticProductOption);
+      const value = sortByPosition(synthetic?.product_option_values ?? [])[0];
+      return value ? [value.id] : null;
+    }
+    const ids: number[] = [];
+    for (const option of realOptions) {
+      const selected = form.selectedByOptionId[option.id];
+      if (!selected) return null;
+      const values = option.product_option_values ?? [];
+      if (!values.some((v) => v.id === selected)) return null;
+      ids.push(selected);
+    }
+    return ids;
+  };
+
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (mode !== "create" || isSubmitting) return;
+    if (mode !== "create" || isSubmitting || !canCreate) return;
 
     setFormError(null);
 
@@ -170,6 +248,14 @@ export default function VariantForm({
       localErrors.quantity = "Invalid value";
     }
 
+    const optionValueIds = resolveOptionValueIds();
+    if (!optionValueIds || optionValueIds.length === 0) {
+      localErrors.option_value_ids =
+        realOptions.length > 0
+          ? "Select one value for each option."
+          : "Product options are not ready for variant creation.";
+    }
+
     if (Object.keys(localErrors).length > 0) {
       setFieldErrors(localErrors);
       return;
@@ -187,15 +273,23 @@ export default function VariantForm({
           sku: form.sku.trim(),
           price: priceMinor,
           quantity,
-          attributes: form.attributes
-            .filter((a) => a.name.trim() && a.value.trim())
-            .map((a) => ({ name: a.name.trim(), value: a.value.trim() })),
+          option_value_ids: optionValueIds,
         }),
       });
 
       const data: unknown = await res.json().catch(() => null);
 
       if (res.status === 400) {
+        if (
+          data &&
+          typeof data === "object" &&
+          !Array.isArray(data) &&
+          "message" in data &&
+          typeof (data as { message: unknown }).message === "string"
+        ) {
+          setFormError((data as { message: string }).message);
+          return;
+        }
         if (
           data &&
           typeof data === "object" &&
@@ -238,7 +332,8 @@ export default function VariantForm({
   const priceHelper = currency
     ? `Enter amount in ${currency.code} (e.g. 399.99).`
     : "Enter the price in major units.";
-  const submitDisabled = mode === "edit" || isSubmitting;
+  const submitDisabled =
+    mode === "edit" || isSubmitting || !canCreate || optionsLoading;
 
   return (
     <form
@@ -366,21 +461,85 @@ export default function VariantForm({
         </div>
       )}
 
-      <VariantAttributesEditor
-        attributes={form.attributes}
-        onChange={(attributes) =>
-          setForm((prev) => ({ ...prev, attributes }))
-        }
-        onAdd={() =>
-          setForm((prev) => ({
-            ...prev,
-            attributes: [
-              ...prev.attributes,
-              { key: nextAttributeKey(), name: "", value: "" },
-            ],
-          }))
-        }
-      />
+      {mode === "edit" ? (
+        <div className="mb-5">
+          <p className="block mb-2.5 font-medium text-dark">Options</p>
+          <p className="text-custom-sm text-dark">
+            {editOptionLabel || "—"}
+          </p>
+        </div>
+      ) : optionsLoading ? (
+        <p className="mb-5 text-custom-sm text-dark-4">Loading options…</p>
+      ) : optionsError ? (
+        <p className="mb-5 text-custom-sm text-red">{optionsError}</p>
+      ) : noOptionsConfigured ? (
+        <div className="mb-5 rounded-md bg-gray-1 p-4">
+          <p className="text-custom-sm text-dark mb-2">
+            This product has no options configured. Configure options before
+            adding variants.
+          </p>
+          <Link
+            href={detailsHref}
+            className="inline-flex text-custom-sm font-medium text-blue hover:underline"
+          >
+            Back to product
+          </Link>
+        </div>
+      ) : syntheticOnly ? (
+        <p className="mb-5 text-custom-sm text-dark-4">
+          This product has a single inventory variant (no customer-facing
+          options).
+        </p>
+      ) : (
+        <div className="mb-5 space-y-4">
+          <p className="font-medium text-dark">Options</p>
+          {realOptions.map((option) => {
+            const values = sortByPosition(option.product_option_values ?? []);
+            return (
+              <div key={option.id}>
+                <label
+                  htmlFor={`option-${option.id}`}
+                  className="block mb-2.5"
+                >
+                  {option.name}
+                </label>
+                <select
+                  id={`option-${option.id}`}
+                  value={form.selectedByOptionId[option.id] ?? ""}
+                  onChange={(e) => {
+                    const valueId = Number(e.target.value);
+                    setForm((prev) => ({
+                      ...prev,
+                      selectedByOptionId: {
+                        ...prev.selectedByOptionId,
+                        [option.id]: valueId,
+                      },
+                    }));
+                    clearFieldError("option_value_ids");
+                    setFormError(null);
+                  }}
+                  className={withInputError(
+                    variantFormInputClassName,
+                    Boolean(fieldErrors.option_value_ids)
+                  )}
+                >
+                  <option value="">Select {option.name}</option>
+                  {values.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.value}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            );
+          })}
+          {fieldErrors.option_value_ids ? (
+            <p className="text-custom-sm text-red">
+              {fieldErrors.option_value_ids}
+            </p>
+          ) : null}
+        </div>
+      )}
 
       {mode === "edit" ? (
         <EditableImageGallery

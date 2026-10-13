@@ -36,6 +36,7 @@ import {
   fingerprintValues,
   generateVariantSku,
 } from "./AddProduct/variantMath";
+import { submitMerchantProductWizard } from "@/lib/api/submitMerchantProductWizard";
 
 type ProductNewProps = {
   currency: SiteCurrency | null;
@@ -262,7 +263,7 @@ export default function ProductNew({ currency, categories }: ProductNewProps) {
     }));
   };
 
-  const handleContinue = () => {
+  const handleContinue = async () => {
     clearErrors();
 
     if (state.step === 1) {
@@ -358,8 +359,65 @@ export default function ProductNew({ currency, categories }: ProductNewProps) {
         }));
         return;
       }
-      // Frontend-only: no POST
-      setState((prev) => ({ ...prev, step: "success", formError: null }));
+
+      if (state.isSubmitting) return;
+
+      setState((prev) => ({
+        ...prev,
+        isSubmitting: true,
+        formError: null,
+        failedStage: null,
+      }));
+
+      const current = stateRef.current;
+      const result = await submitMerchantProductWizard({
+        info: current.info,
+        categoryIds: current.categoryIds,
+        hasOptions: current.hasOptions,
+        options: current.options,
+        singleInventory: current.singleInventory,
+        variants: current.variants,
+        productImages: current.productImages,
+        minorUnit,
+        createdProductId: current.createdProductId,
+        createdVariantSkus: current.createdVariantSkus,
+      });
+
+      if (result.ok === false) {
+        const stageLabel =
+          result.stage === "product"
+            ? "product"
+            : result.stage === "options"
+              ? "options"
+              : "variants";
+        const failedProductId = result.productId;
+        const failedSkus = result.createdVariantSkus;
+        const failedStage = result.stage;
+        const failedError = result.error;
+        setState((prev) => ({
+          ...prev,
+          isSubmitting: false,
+          createdProductId: failedProductId ?? prev.createdProductId,
+          createdVariantSkus: failedSkus,
+          failedStage,
+          formError: `Failed at ${stageLabel} stage: ${failedError}${
+            failedProductId
+              ? " The product was saved — retry will continue without recreating it."
+              : ""
+          }`,
+        }));
+        return;
+      }
+
+      const successProductId = result.productId;
+      setState((prev) => ({
+        ...prev,
+        isSubmitting: false,
+        createdProductId: successProductId,
+        failedStage: null,
+        formError: null,
+        step: "success",
+      }));
     }
   };
 
@@ -546,9 +604,16 @@ export default function ProductNew({ currency, categories }: ProductNewProps) {
           <button
             type="button"
             onClick={handleContinue}
+            disabled={state.isSubmitting}
             className={primaryButtonClassName}
           >
-            {stepNumber === 5 ? "Create Product" : "Continue →"}
+            {state.isSubmitting
+              ? "Creating…"
+              : stepNumber === 5
+                ? state.createdProductId
+                  ? "Retry Create"
+                  : "Create Product"
+                : "Continue →"}
           </button>
         </div>
       </div>

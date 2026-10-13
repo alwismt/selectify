@@ -21,6 +21,11 @@ import { availableVariantQuantity } from "@/types/api/variant";
 import type { ApiVariant } from "@/types/api/variant";
 import { useSiteConfig } from "@/app/context/SiteConfigContext";
 import { sanitizeHtml } from "@/lib/sanitizeHtml";
+import {
+  optionValuesToMap,
+  sortByPosition,
+  visibleOptionValues,
+} from "@/lib/variantOptions";
 
 type ShopDetailsProps = {
   initialProduct?: Product | null;
@@ -32,18 +37,22 @@ type GalleryItem = {
   variantId: number | null;
 };
 
-/** Group variant attributes by name with unique values */
+/** Group visible variant options by name with unique values (hides Title/Default). */
 function getAttributeOptions(variants: ApiVariant[]): Record<string, string[]> {
   const map: Record<string, Set<string>> = {};
+  const nameOrder: string[] = [];
   for (const v of variants) {
-    for (const a of v.product_variant_attributes || []) {
-      if (!map[a.name]) map[a.name] = new Set();
+    for (const a of visibleOptionValues(v.product_variant_option_values)) {
+      if (!map[a.name]) {
+        map[a.name] = new Set();
+        nameOrder.push(a.name);
+      }
       map[a.name].add(a.value);
     }
   }
   const out: Record<string, string[]> = {};
-  for (const [name, set] of Object.entries(map)) {
-    out[name] = Array.from(set).sort();
+  for (const name of nameOrder) {
+    out[name] = Array.from(map[name]).sort();
   }
   return out;
 }
@@ -56,7 +65,7 @@ function findVariantByAttributes(
   if (keys.length === 0) return variants[0] ?? null;
   return (
     variants.find((v) => {
-      const attrs = v.product_variant_attributes || [];
+      const attrs = visibleOptionValues(v.product_variant_option_values);
       return keys.every(
         (k) => attrs.some((a) => a.name === k && a.value === selected[k])
       );
@@ -86,12 +95,10 @@ const ShopDetails = ({ initialProduct, variants = [] }: ShopDetailsProps) => {
   );
   const initialAttributes = React.useMemo(() => {
     const first = variants[0];
-    if (!first?.product_variant_attributes?.length) return {};
-    const r: Record<string, string> = {};
-    for (const a of first.product_variant_attributes) {
-      r[a.name] = a.value;
-    }
-    return r;
+    if (!first) return {};
+    return optionValuesToMap(
+      sortByPosition(first.product_variant_option_values ?? [])
+    );
   }, [variants]);
   const [selectedAttributes, setSelectedAttributes] =
     useState(initialAttributes);
