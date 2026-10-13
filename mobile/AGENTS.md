@@ -8,6 +8,28 @@ Expo ships breaking changes every SDK release. APIs you remember are likely rena
 2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v<major>.0.0/`
 3. For anything else, fetch https://docs.expo.dev/llms.txt — an index of all Expo docs with corrections to common LLM misconceptions. Follow its links to the specific page you need; never answer from memory.
 
+## Agent skills (`.agents/`)
+
+Project-local Expo/EAS skills live under [`.agents/skills/`](.agents/skills/). Each skill is a folder with `SKILL.md` (and optional `references/`).
+
+- **Inventory**: [`skills-lock.json`](skills-lock.json) is the canonical list of installed skill ids and source paths.
+- **Usage**: Before touching Expo Router, data fetching, design tokens, native UI, EAS, or SDK APIs, **read the matching `SKILL.md` first** — do not rely on training data.
+
+### Homepage / app feature routing
+
+| Task | Skill |
+|------|--------|
+| Any Expo/mobile work (start here) | [expo-overview](.agents/skills/expo-overview/SKILL.md) |
+| Tabs, stacks, search navigation | [expo-router](.agents/skills/expo-router/SKILL.md) |
+| API calls, loading/error/empty, React Query | [expo-data-fetching](.agents/skills/expo-data-fetching/SKILL.md) |
+| Theme tokens, spacing, style consistency | [expo-design-system](.agents/skills/expo-design-system/SKILL.md) |
+| Native lists, safe areas, touch targets | [expo-native-ui](.agents/skills/expo-native-ui/SKILL.md) |
+| Where components/hooks live vs routes | [expo-project-structure](.agents/skills/expo-project-structure/SKILL.md) |
+
+Optional later: [expo-web-to-native](.agents/skills/expo-web-to-native/SKILL.md) when porting Next.js patterns; EAS skills (`eas-app-stores`, `eas-update`, …) only when building or submitting.
+
+Do not paste full skill text into replies — open the `SKILL.md` and follow it.
+
 ## Commands
 
 Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
@@ -25,7 +47,7 @@ Run lint and typecheck before declaring any task done.
 
 ## Navigation & Routing
 
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
+- Use **Expo Router** for all navigation. Routes live in `app/` at the mobile package root — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) under `src/`.
 - Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
 - Docs: https://docs.expo.dev/router/introduction.md
 

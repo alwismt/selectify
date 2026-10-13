@@ -25,36 +25,14 @@ export function formatOrderDate(createdAt: string): string {
   });
 }
 
-export type MoneyCurrency = {
-  code: string;
-  minorUnit: number;
-};
+export type { MoneyCurrency } from "@selectify/shared";
+export { formatMoney, intlCurrencyMinorUnit } from "@selectify/shared";
 
-/**
- * Format an integer minor-unit amount for display.
- * Converts to major units only at the presentation boundary.
- */
-export function formatMoney(
-  amountMinor: number,
-  currency: MoneyCurrency
-): string {
-  const units =
-    typeof currency.minorUnit === "number" &&
-    Number.isFinite(currency.minorUnit) &&
-    currency.minorUnit >= 0
-      ? currency.minorUnit
-      : 0;
-  const amount = Number.isFinite(amountMinor)
-    ? amountMinor / 10 ** units
-    : 0;
-
-  return new Intl.NumberFormat("en", {
-    style: "currency",
-    currency: currency.code,
-    minimumFractionDigits: units,
-    maximumFractionDigits: units,
-  }).format(amount);
-}
+import {
+  formatMoney,
+  intlCurrencyMinorUnit,
+  type MoneyCurrency,
+} from "@selectify/shared";
 
 /**
  * Resolve currency metadata for an order financial snapshot.
@@ -71,19 +49,6 @@ export function resolveOrderMoneyCurrency(
   }
   const minorUnit = intlCurrencyMinorUnit(code);
   return { code, minorUnit };
-}
-
-/** ISO/Intl fraction digits for a currency code (display-only fallback). */
-export function intlCurrencyMinorUnit(currencyCode: string): number {
-  try {
-    const digits = new Intl.NumberFormat("en", {
-      style: "currency",
-      currency: currencyCode,
-    }).resolvedOptions().maximumFractionDigits;
-    return typeof digits === "number" && digits >= 0 ? digits : 2;
-  } catch {
-    return 2;
-  }
 }
 
 /**

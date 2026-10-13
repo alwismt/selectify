@@ -20,6 +20,7 @@ function productFilesRemotePatterns() {
 }
 
 const nextConfig = {
+  transpilePackages: ["@selectify/shared"],
   allowedDevOrigins: [
     "selectify.alwis.dev",
     "localhost:3000",
