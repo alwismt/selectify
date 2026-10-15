@@ -20,7 +20,7 @@ pnpm dev:mobile
 pnpm start
 ```
 
-Metro runs on port **3005** (`http://localhost:3005`).
+Metro runs on port **3500** (`http://localhost:3500`).
 
 Then scan the QR code with Expo Go, or press `a` / `i` for Android / iOS simulators.
 
