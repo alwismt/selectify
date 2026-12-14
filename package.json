@@ -1,0 +1,22 @@
+{
+  "name": "selectify-go",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev:web": "pnpm --filter selectify-web dev",
+    "dev:mobile": "pnpm --filter selectify-mobile start",
+    "android": "pnpm --filter selectify-mobile android",
+    "ios": "pnpm --filter selectify-mobile ios",
+    "typecheck:mobile": "pnpm --filter selectify-mobile typecheck"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@10.19.0",
+  "pnpm": {
+    "overrides": {
+      "@types/react": "~19.2.2",
+      "@types/react-dom": "~19.2.2"
+    }
+  }
+}

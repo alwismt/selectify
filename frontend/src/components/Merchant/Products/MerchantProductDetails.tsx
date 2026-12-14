@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { formatMoney } from "@/lib/format";
+import { productHref } from "@/lib/productPath";
+import { stripHtmlToText } from "@/lib/sanitizeHtml";
 import type {
   MerchantApiProduct,
   MerchantApiProductVariant,
@@ -7,6 +9,7 @@ import type {
 } from "@/types/merchantProduct";
 import { availableVariantQuantity } from "@/types/api/variant";
 import type { SiteCurrency } from "@/types/siteConfig";
+import { formatOptionLabel } from "@/lib/variantOptions";
 import AddVariantButton from "./AddVariantButton";
 import EditProductButton from "./EditProductButton";
 import HydrateMerchantProductEditor from "./HydrateMerchantProductEditor";
@@ -24,11 +27,6 @@ function stockLabel(inStock: boolean): string {
   return inStock ? "In stock" : "Out of stock";
 }
 
-function capitalizeAttributeName(name: string): string {
-  if (!name) return name;
-  return name.charAt(0).toUpperCase() + name.slice(1);
-}
-
 function pickVariantFile(
   files: MerchantApiVariantFile[]
 ): MerchantApiVariantFile | null {
@@ -41,9 +39,7 @@ function pickVariantFile(
 }
 
 function variantIdentityLabel(variant: MerchantApiProductVariant): string {
-  return (variant.product_variant_attributes ?? [])
-    .map((attr) => `${capitalizeAttributeName(attr.name)}: ${attr.value}`)
-    .join(", ");
+  return formatOptionLabel(variant.product_variant_option_values);
 }
 
 export default function MerchantProductDetails({
@@ -51,6 +47,13 @@ export default function MerchantProductDetails({
   variants,
   currency,
 }: MerchantProductDetailsProps) {
+  const productSlug =
+    typeof product.slug === "string" ? product.slug.trim() : "";
+  const descriptionPreview =
+    product.description != null && product.description !== ""
+      ? stripHtmlToText(product.description)
+      : "";
+
   return (
     <div className="w-full min-w-0 bg-white rounded-xl shadow-1 py-9.5 px-4 sm:px-7.5 xl:px-10">
       <HydrateMerchantProductEditor product={product} variants={variants} />
@@ -65,7 +68,19 @@ export default function MerchantProductDetails({
         <h2 className="font-medium text-xl sm:text-2xl text-dark">
           {product.name}
         </h2>
-        <EditProductButton product={product} variants={variants} />
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+          {productSlug ? (
+            <a
+              href={productHref(product.productId, productSlug)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center text-custom-sm font-medium text-dark py-2 px-4 rounded-md border border-gray-3 hover:border-blue hover:text-blue ease-out duration-200"
+            >
+              Visit product
+            </a>
+          ) : null}
+          <EditProductButton product={product} variants={variants} />
+        </div>
       </div>
 
       <div className="flex flex-col xl:flex-row gap-7.5">
@@ -107,14 +122,14 @@ export default function MerchantProductDetails({
             </p>
           </div>
 
-          {product.description != null && product.description !== "" && (
+          {descriptionPreview ? (
             <div>
               <p className="text-custom-sm text-dark-4 mb-1">Description</p>
-              <p className="text-custom-sm text-dark whitespace-pre-wrap">
-                {product.description}
+              <p className="text-custom-sm text-dark line-clamp-3">
+                {descriptionPreview}
               </p>
             </div>
-          )}
+          ) : null}
         </div>
       </div>
 
@@ -177,21 +192,14 @@ export default function MerchantProductDetails({
                             size="sm"
                           />
                           <div className="min-w-0">
-                            {(variant.product_variant_attributes ?? [])
-                              .length === 0 ? (
+                            {identity ? (
+                              <p className="text-custom-sm text-dark">
+                                {identity}
+                              </p>
+                            ) : (
                               <span className="text-custom-sm text-dark-4">
                                 —
                               </span>
-                            ) : (
-                              variant.product_variant_attributes.map((attr) => (
-                                <p
-                                  key={attr.id}
-                                  className="text-custom-sm text-dark"
-                                >
-                                  {capitalizeAttributeName(attr.name)}:{" "}
-                                  {attr.value}
-                                </p>
-                              ))
                             )}
                           </div>
                         </div>

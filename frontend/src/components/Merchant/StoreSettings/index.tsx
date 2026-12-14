@@ -4,6 +4,10 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useMerchant } from "@/app/context/MerchantContext";
 import { clientUpdateMerchant } from "@/lib/api/client";
 import type { MerchantCountry } from "@/types/merchant";
+import {
+  merchantInputClassName,
+  merchantSelectClassName,
+} from "../formStyles";
 import MerchantLogoUpload from "./MerchantLogoUpload";
 
 type FormState = {
@@ -116,7 +120,7 @@ export default function StoreSettingsForm({
             onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
             required
             maxLength={255}
-            className="rounded-md border border-gray-3 bg-gray-1 placeholder:text-dark-5 w-full py-2.5 px-5 outline-none duration-200 focus:border-transparent focus:shadow-input focus:ring-2 focus:ring-blue/20"
+            className={merchantInputClassName}
           />
         </div>
 
@@ -130,7 +134,7 @@ export default function StoreSettingsForm({
             id="storeSlug"
             value={merchant.slug}
             readOnly
-            className="rounded-md border border-gray-3 bg-gray-1 w-full py-2.5 px-5 outline-none duration-200 focus:border-transparent focus:shadow-input focus:ring-2 focus:ring-blue/20"
+            className={merchantInputClassName}
           />
         </div>
 
@@ -147,7 +151,7 @@ export default function StoreSettingsForm({
             onChange={(e) =>
               setForm((prev) => ({ ...prev, description: e.target.value }))
             }
-            className="rounded-md border border-gray-3 bg-gray-1 placeholder:text-dark-5 w-full py-2.5 px-5 outline-none duration-200 focus:border-transparent focus:shadow-input focus:ring-2 focus:ring-blue/20"
+            className={merchantInputClassName}
           />
         </div>
 
@@ -164,7 +168,7 @@ export default function StoreSettingsForm({
                 setForm((prev) => ({ ...prev, countryCode: e.target.value }))
               }
               required
-              className="w-full bg-gray-1 rounded-md border border-gray-3 text-dark-4 py-3 pl-5 pr-9 duration-200 appearance-none outline-none focus:border-transparent focus:shadow-input focus:ring-2 focus:ring-blue/20"
+              className={merchantSelectClassName}
             >
               <option value="" disabled>
                 Select a country
@@ -205,7 +209,7 @@ export default function StoreSettingsForm({
               id="storeStatus"
               value={merchant.status}
               readOnly
-              className="rounded-md border border-gray-3 bg-gray-1 w-full py-2.5 px-5 outline-none capitalize"
+              className={`${merchantInputClassName} capitalize`}
             />
           </div>
           <div className="w-full">
@@ -217,7 +221,7 @@ export default function StoreSettingsForm({
               id="verificationStatus"
               value={merchant.verificationStatus}
               readOnly
-              className="rounded-md border border-gray-3 bg-gray-1 w-full py-2.5 px-5 outline-none capitalize"
+              className={`${merchantInputClassName} capitalize`}
             />
           </div>
         </div>

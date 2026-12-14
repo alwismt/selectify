@@ -87,7 +87,6 @@ func (c *controller) CreateProduct(w http.ResponseWriter, r *http.Request, s *mo
 			}
 			fieldErrors[field] = message
 		}
-
 	}
 
 	if len(fieldErrors) > 0 {

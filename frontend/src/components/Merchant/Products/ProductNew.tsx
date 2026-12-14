@@ -1,61 +1,57 @@
 "use client";
 
-import {
-  ChangeEvent,
-  FormEvent,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { parseMajorAmountToMinor } from "@/lib/format";
-import { ACCEPTED_IMAGE_TYPES, validateImageFile } from "@/lib/imageFile";
-import { merchantProductHref } from "@/lib/productPath";
+import {
+  majorPriceInvalidMessage,
+  parseMajorAmountToMinor,
+} from "@/lib/format";
+import { revokeNewImageUrls } from "@/lib/editableImage";
+import { stripHtmlToText } from "@/lib/sanitizeHtml";
 import type { ApiCategory } from "@/types/category";
-import type { MerchantApiProduct } from "@/types/merchantProduct";
 import type { SiteCurrency } from "@/types/siteConfig";
-import CategoryTreeSelector from "./CategoryTreeSelector";
-
-type ProductNewFormState = {
-  name: string;
-  description: string;
-  sku: string;
-  price: string;
-};
-
-const inputClassName =
-  "rounded-md border border-gray-3 bg-gray-1 placeholder:text-dark-5 w-full py-2.5 px-5 outline-none duration-200 focus:border-transparent focus:shadow-input focus:ring-2 focus:ring-blue/20";
-
-const KNOWN_FIELD_KEYS = [
-  "name",
-  "description",
-  "sku",
-  "price",
-  "image",
-  "categoryIds",
-] as const;
+import AddProductStepper from "./AddProduct/AddProductStepper";
+import ProductInfoStep from "./AddProduct/ProductInfoStep";
+import ProductOptionsStep from "./AddProduct/ProductOptionsStep";
+import ProductVariantsStep from "./AddProduct/ProductVariantsStep";
+import ProductMediaStep from "./AddProduct/ProductMediaStep";
+import ProductReviewStep from "./AddProduct/ProductReviewStep";
+import ProductSuccessView from "./AddProduct/ProductSuccessView";
+import {
+  createInitialWizardState,
+  outlineButtonClassName,
+  primaryButtonClassName,
+  secondaryButtonClassName,
+  type ProductInfoState,
+  type ProductOption,
+  type SingleInventory,
+  type WizardState,
+  type WizardStep,
+  type WizardVariant,
+} from "./AddProduct/types";
+import {
+  buildSingleVariant,
+  buildVariantsFromOptions,
+  combinationCount,
+  fingerprintValues,
+  generateVariantSku,
+} from "./AddProduct/variantMath";
+import { submitMerchantProductWizard } from "@/lib/api/submitMerchantProductWizard";
 
 type ProductNewProps = {
   currency: SiteCurrency | null;
   categories: ApiCategory[];
 };
 
+const LARGE_COMBO_THRESHOLD = 200;
+
 export default function ProductNew({ currency, categories }: ProductNewProps) {
   const router = useRouter();
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const [form, setForm] = useState<ProductNewFormState>({
-    name: "",
-    description: "",
-    sku: "",
-    price: "",
-  });
-  const [selectedCategoryIds, setSelectedCategoryIds] = useState<number[]>([]);
-  const [imageFile, setImageFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [formError, setFormError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [state, setState] = useState<WizardState>(() =>
+    createInitialWizardState()
+  );
+  const stateRef = useRef(state);
+  stateRef.current = state;
 
   const minorUnit = currency?.minorUnit ?? 2;
   const currencyLabel = currency
@@ -67,69 +63,31 @@ export default function ProductNew({ currency, categories }: ProductNewProps) {
 
   useEffect(() => {
     return () => {
-      if (previewUrl) {
-        URL.revokeObjectURL(previewUrl);
+      const current = stateRef.current;
+      revokeNewImageUrls(current.productImages);
+      for (const images of Object.values(current.optionImages)) {
+        revokeNewImageUrls(images);
       }
     };
-  }, [previewUrl]);
+  }, []);
 
-  const clearFieldError = (key: string) => {
-    setFieldErrors((prev) => {
-      if (!(key in prev)) return prev;
-      const next = { ...prev };
-      delete next[key];
-      return next;
-    });
+  const isDirty = () => {
+    const s = stateRef.current;
+    return (
+      s.info.name.trim() !== "" ||
+      stripHtmlToText(s.info.description).trim() !== "" ||
+      s.info.sku.trim() !== "" ||
+      s.info.price.trim() !== "" ||
+      s.categoryIds.length > 0 ||
+      s.productImages.length > 0 ||
+      s.variants.length > 0 ||
+      s.options.some((o) => o.values.length > 0 || o.name.trim() !== "")
+    );
   };
 
-  const handleCategoriesChange = (ids: number[]) => {
-    setSelectedCategoryIds(ids);
-    clearFieldError("categoryIds");
-    setFormError(null);
-  };
-
-  const handleImageChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0] ?? null;
-    if (!file) return;
-
-    const validationError = validateImageFile(file);
-    if (validationError) {
-      setFieldErrors((prev) => ({ ...prev, image: validationError }));
-      event.target.value = "";
-      return;
-    }
-
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-    }
-    setImageFile(file);
-    setPreviewUrl(URL.createObjectURL(file));
-    clearFieldError("image");
-    setFormError(null);
-  };
-
-  const handleRemoveImage = () => {
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-    }
-    setImageFile(null);
-    setPreviewUrl(null);
-    clearFieldError("image");
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
-  };
-
-  const handleCancel = () => {
-    const hasValues =
-      form.name.trim() !== "" ||
-      form.description.trim() !== "" ||
-      form.sku.trim() !== "" ||
-      form.price.trim() !== "" ||
-      selectedCategoryIds.length > 0 ||
-      imageFile != null;
+  const handleLeave = () => {
     if (
-      hasValues &&
+      isDirty() &&
       !window.confirm("You have unsaved changes. Discard them and leave?")
     ) {
       return;
@@ -137,349 +95,528 @@ export default function ProductNew({ currency, categories }: ProductNewProps) {
     router.push("/merchant/products");
   };
 
-  const handleSubmit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (isSubmitting) return;
+  const clearErrors = () => {
+    setState((prev) => ({ ...prev, fieldErrors: {}, formError: null }));
+  };
 
-    setFormError(null);
+  const patchInfo = (patch: Partial<ProductInfoState>) => {
+    setState((prev) => ({
+      ...prev,
+      info: { ...prev.info, ...patch },
+      fieldErrors: Object.fromEntries(
+        Object.entries(prev.fieldErrors).filter(
+          ([key]) => !(key in patch) && key !== "categoryIds"
+        )
+      ),
+    }));
+  };
 
-    const localErrors: Record<string, string> = {};
-    if (!form.name.trim()) {
-      localErrors.name = "This field is required";
-    }
-    if (!form.description.trim()) {
-      localErrors.description = "This field is required";
-    }
-    if (!form.sku.trim()) {
-      localErrors.sku = "This field is required";
-    }
+  const validateStep1 = (): Record<string, string> => {
+    const errors: Record<string, string> = {};
+    if (!state.info.name.trim()) errors.name = "This field is required";
+    if (stripHtmlToText(state.info.description).trim() === "")
+      errors.description = "This field is required";
+    if (!state.info.sku.trim()) errors.sku = "This field is required";
 
-    const priceMinor = parseMajorAmountToMinor(form.price, minorUnit);
-    if (!form.price.trim()) {
-      localErrors.price = "This field is required";
+    const priceMinor = parseMajorAmountToMinor(state.info.price, minorUnit);
+    if (!state.info.price.trim()) {
+      errors.price = "This field is required";
     } else if (priceMinor == null) {
-      localErrors.price = "Invalid value";
+      errors.price = majorPriceInvalidMessage(minorUnit);
     }
 
-    if (selectedCategoryIds.length === 0) {
-      localErrors.categoryIds = "This field is required";
+    if (state.categoryIds.length === 0) {
+      errors.categoryIds = "This field is required";
+    }
+    return errors;
+  };
+
+  const validateStep2 = (): Record<string, string> => {
+    const errors: Record<string, string> = {};
+    if (state.hasOptions) {
+      const usable = state.options.filter(
+        (o) => o.name.trim() && o.values.length > 0
+      );
+      if (usable.length === 0) {
+        errors.options =
+          "Add at least one option with a name and one or more values.";
+      } else if (state.options.some((o) => o.name.trim() && o.values.length === 0)) {
+        errors.options = "Each named option needs at least one value.";
+      } else if (state.options.some((o) => !o.name.trim() && o.values.length > 0)) {
+        errors.options = "Give each option a name.";
+      }
+    } else {
+      if (!state.singleInventory.sku.trim()) {
+        errors.singleSku = "This field is required";
+      }
+      const priceMinor = parseMajorAmountToMinor(
+        state.singleInventory.price,
+        minorUnit
+      );
+      if (!state.singleInventory.price.trim()) {
+        errors.singlePrice = "This field is required";
+      } else if (priceMinor == null) {
+        errors.singlePrice = majorPriceInvalidMessage(minorUnit);
+      }
+      if (!state.singleInventory.stock.trim()) {
+        errors.singleStock = "This field is required";
+      } else if (
+        !/^\d+$/.test(state.singleInventory.stock.trim()) ||
+        Number(state.singleInventory.stock) < 0
+      ) {
+        errors.singleStock = "Enter a valid stock quantity.";
+      }
+    }
+    return errors;
+  };
+
+  const maybeRegenerateVariants = (
+    nextHasOptions: boolean,
+    nextOptions: ProductOption[],
+    nextInventory: SingleInventory,
+    existing: WizardVariant[],
+    info: ProductInfoState
+  ): WizardVariant[] | null => {
+    let nextVariants: WizardVariant[];
+    if (nextHasOptions) {
+      const total = combinationCount(nextOptions);
+      if (total === 0) return [];
+      if (total >= LARGE_COMBO_THRESHOLD) {
+        const ok = window.confirm(
+          `This will create ${total} variants. Continue?`
+        );
+        if (!ok) return null;
+      }
+      nextVariants = buildVariantsFromOptions(nextOptions, existing, {
+        sku: info.sku,
+        price: info.price,
+        stock: "0",
+      });
+    } else {
+      nextVariants = buildSingleVariant(nextInventory, existing);
     }
 
-    if (!imageFile) {
-      localErrors.image = "Image is required";
+    if (existing.length > 0) {
+      const nextKeys = new Set(
+        nextVariants.map((v) => fingerprintValues(v.values))
+      );
+      const lostEdited = existing.some(
+        (v) =>
+          !nextKeys.has(fingerprintValues(v.values)) &&
+          (v.sku !== generateVariantSku(info.sku, v.values) ||
+            v.price !== info.price ||
+            !v.enabled)
+      );
+      if (lostEdited) {
+        const ok = window.confirm(
+          "Changing options will remove some existing variant combinations. Continue?"
+        );
+        if (!ok) return null;
+      }
     }
 
-    if (Object.keys(localErrors).length > 0) {
-      setFieldErrors(localErrors);
+    return nextVariants;
+  };
+
+  const validateStep3 = (): Record<string, string> => {
+    const errors: Record<string, string> = {};
+    if (state.variants.length === 0) {
+      errors.variants = "No variants to continue with.";
+      return errors;
+    }
+    const enabled = state.variants.filter((v) => v.enabled);
+    if (enabled.length === 0) {
+      errors.variants = "Keep at least one variant (don’t exclude all).";
+      return errors;
+    }
+    for (const v of enabled) {
+      if (!v.sku.trim()) {
+        errors.variants = "Every included variant needs a SKU.";
+        break;
+      }
+      if (!v.price.trim() || parseMajorAmountToMinor(v.price, minorUnit) == null) {
+        errors.variants = "Every included variant needs a valid price.";
+        break;
+      }
+      if (!/^\d+$/.test(v.stock.trim())) {
+        errors.variants = "Every included variant needs a valid stock quantity.";
+        break;
+      }
+    }
+    return errors;
+  };
+
+  const validateStep4 = (): Record<string, string> => {
+    const errors: Record<string, string> = {};
+    if (state.productImages.length === 0) {
+      errors.images = "Add at least one product image.";
+    }
+    return errors;
+  };
+
+  const goToStep = (step: Exclude<WizardStep, "success">) => {
+    setState((prev) => ({
+      ...prev,
+      step,
+      fieldErrors: {},
+      formError: null,
+    }));
+  };
+
+  const handleContinue = async () => {
+    clearErrors();
+
+    if (state.step === 1) {
+      const errors = validateStep1();
+      if (Object.keys(errors).length > 0) {
+        setState((prev) => ({ ...prev, fieldErrors: errors }));
+        return;
+      }
+      // Prefill single inventory from product info when switching paths later
+      setState((prev) => ({
+        ...prev,
+        step: 2,
+        singleInventory: {
+          sku: prev.singleInventory.sku || prev.info.sku,
+          price: prev.singleInventory.price || prev.info.price,
+          stock: prev.singleInventory.stock || "0",
+        },
+      }));
       return;
     }
 
-    setIsSubmitting(true);
-    setFieldErrors({});
+    if (state.step === 2) {
+      const errors = validateStep2();
+      if (Object.keys(errors).length > 0) {
+        setState((prev) => ({ ...prev, fieldErrors: errors }));
+        return;
+      }
+      const generated = maybeRegenerateVariants(
+        state.hasOptions,
+        state.options,
+        state.singleInventory,
+        state.variants,
+        state.info
+      );
+      if (generated == null) return;
+      setState((prev) => ({
+        ...prev,
+        step: 3,
+        variants: generated,
+        fieldErrors: {},
+      }));
+      return;
+    }
 
-    try {
-      const formData = new FormData();
-      formData.append("name", form.name.trim());
-      formData.append("description", form.description.trim());
-      formData.append("sku", form.sku.trim());
-      formData.append("price", String(priceMinor));
-      formData.append("image", imageFile as File);
-      for (const categoryId of selectedCategoryIds) {
-        formData.append("categoryIds", String(categoryId));
+    if (state.step === 3) {
+      const errors = validateStep3();
+      if (Object.keys(errors).length > 0) {
+        setState((prev) => ({ ...prev, fieldErrors: errors }));
+        return;
+      }
+      goToStep(4);
+      return;
+    }
+
+    if (state.step === 4) {
+      const errors = validateStep4();
+      if (Object.keys(errors).length > 0) {
+        setState((prev) => ({ ...prev, fieldErrors: errors }));
+        return;
+      }
+      goToStep(5);
+      return;
+    }
+
+    if (state.step === 5) {
+      const step1 = validateStep1();
+      const step4 = validateStep4();
+      const step3 = validateStep3();
+      if (Object.keys(step1).length > 0) {
+        setState((prev) => ({
+          ...prev,
+          step: 1,
+          fieldErrors: step1,
+          formError: "Please fix product info before creating.",
+        }));
+        return;
+      }
+      if (Object.keys(step4).length > 0) {
+        setState((prev) => ({
+          ...prev,
+          step: 4,
+          fieldErrors: step4,
+          formError: "Please add product images before creating.",
+        }));
+        return;
+      }
+      if (Object.keys(step3).length > 0) {
+        setState((prev) => ({
+          ...prev,
+          step: 3,
+          fieldErrors: step3,
+          formError: "Please fix variants before creating.",
+        }));
+        return;
       }
 
-      const res = await fetch("/api/merchant/products", {
-        method: "POST",
-        body: formData,
-        credentials: "include",
+      if (state.isSubmitting) return;
+
+      setState((prev) => ({
+        ...prev,
+        isSubmitting: true,
+        formError: null,
+        failedStage: null,
+      }));
+
+      const current = stateRef.current;
+      const result = await submitMerchantProductWizard({
+        info: current.info,
+        categoryIds: current.categoryIds,
+        hasOptions: current.hasOptions,
+        options: current.options,
+        singleInventory: current.singleInventory,
+        variants: current.variants,
+        productImages: current.productImages,
+        minorUnit,
+        createdProductId: current.createdProductId,
+        createdVariantSkus: current.createdVariantSkus,
       });
 
-      const data: unknown = await res.json().catch(() => null);
-
-      if (res.status === 400) {
-        if (
-          data &&
-          typeof data === "object" &&
-          !Array.isArray(data) &&
-          Object.values(data).every((v) => typeof v === "string")
-        ) {
-          const fieldErrorsMap = data as Record<string, string>;
-          setFieldErrors(fieldErrorsMap);
-          const unknown = Object.entries(fieldErrorsMap).filter(
-            ([key]) =>
-              !(KNOWN_FIELD_KEYS as readonly string[]).includes(key)
-          );
-          if (unknown.length > 0) {
-            setFormError(unknown.map(([, message]) => message).join(" "));
-          }
-          return;
-        }
-        setFormError("Validation failed. Please check your input.");
+      if (result.ok === false) {
+        const stageLabel =
+          result.stage === "product"
+            ? "product"
+            : result.stage === "options"
+              ? "options"
+              : "variants";
+        const failedProductId = result.productId;
+        const failedSkus = result.createdVariantSkus;
+        const failedStage = result.stage;
+        const failedError = result.error;
+        setState((prev) => ({
+          ...prev,
+          isSubmitting: false,
+          createdProductId: failedProductId ?? prev.createdProductId,
+          createdVariantSkus: failedSkus,
+          failedStage,
+          formError: `Failed at ${stageLabel} stage: ${failedError}${
+            failedProductId
+              ? " The product was saved — retry will continue without recreating it."
+              : ""
+          }`,
+        }));
         return;
       }
 
-      if (res.status !== 201) {
-        setFormError("Failed to create product. Please try again.");
-        return;
-      }
-
-      if (
-        !data ||
-        typeof data !== "object" ||
-        typeof (data as MerchantApiProduct).productId !== "number" ||
-        typeof (data as MerchantApiProduct).sku !== "string" ||
-        typeof (data as MerchantApiProduct).name !== "string"
-      ) {
-        setFormError("Invalid product response.");
-        return;
-      }
-
-      const product = data as MerchantApiProduct;
-      const slug =
-        typeof product.slug === "string" ? product.slug.trim() : "";
-      if (!slug) {
-        setFormError("Product was created but is missing a slug.");
-        return;
-      }
-
-      router.push(merchantProductHref(product.productId, slug));
-    } catch {
-      setFormError("Failed to create product. Please try again.");
-    } finally {
-      setIsSubmitting(false);
+      const successProductId = result.productId;
+      setState((prev) => ({
+        ...prev,
+        isSubmitting: false,
+        createdProductId: successProductId,
+        failedStage: null,
+        formError: null,
+        step: "success",
+      }));
     }
   };
 
+  const handleBack = () => {
+    if (typeof state.step !== "number" || state.step <= 1) return;
+    goToStep((state.step - 1) as 1 | 2 | 3 | 4 | 5);
+  };
+
+  const handleAddAnother = () => {
+    const current = stateRef.current;
+    revokeNewImageUrls(current.productImages);
+    for (const images of Object.values(current.optionImages)) {
+      revokeNewImageUrls(images);
+    }
+    setState(createInitialWizardState());
+  };
+
+  const handleOptionsChange = (options: ProductOption[]) => {
+    setState((prev) => ({
+      ...prev,
+      options,
+      fieldErrors: Object.fromEntries(
+        Object.entries(prev.fieldErrors).filter(([k]) => k !== "options")
+      ),
+    }));
+  };
+
+  const handleHasOptionsChange = (hasOptions: boolean) => {
+    setState((prev) => ({
+      ...prev,
+      hasOptions,
+      singleInventory: {
+        sku: prev.singleInventory.sku || prev.info.sku,
+        price: prev.singleInventory.price || prev.info.price,
+        stock: prev.singleInventory.stock || "0",
+      },
+      fieldErrors: {},
+    }));
+  };
+
+  if (state.step === "success") {
+    return (
+      <div className="w-full min-w-0 bg-white rounded-xl shadow-1 py-9.5 px-4 sm:px-7.5 xl:px-10">
+        <ProductSuccessView onAddAnother={handleAddAnother} />
+      </div>
+    );
+  }
+
+  const stepNumber = state.step;
+
   return (
-    <form
-      onSubmit={handleSubmit}
-      className="w-full min-w-0 bg-white rounded-xl shadow-1 py-9.5 px-4 sm:px-7.5 xl:px-10"
-      noValidate
-    >
+    <div className="w-full min-w-0 bg-white rounded-xl shadow-1 py-9.5 px-4 sm:px-7.5 xl:px-10">
       <button
         type="button"
-        onClick={handleCancel}
+        onClick={handleLeave}
         className="inline-flex text-custom-sm font-medium text-dark-4 hover:text-blue mb-5"
       >
         ← Back to Products
       </button>
 
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-7.5">
-        <h2 className="font-medium text-xl sm:text-2xl text-dark">
-          Add Product
-        </h2>
-      </div>
+      <h2 className="font-medium text-xl sm:text-2xl text-dark mb-7.5">
+        Add Product
+      </h2>
 
-      {formError ? (
-        <p className="mb-4 text-custom-sm text-red">{formError}</p>
+      <AddProductStepper currentStep={stepNumber} />
+
+      {state.formError ? (
+        <p className="mb-4 text-custom-sm text-red">{state.formError}</p>
       ) : null}
 
-      <div className="mb-5">
-        <label htmlFor="productName" className="block mb-2.5">
-          Name <span className="text-red">*</span>
-        </label>
-        <input
-          type="text"
-          id="productName"
-          name="productName"
-          value={form.name}
-          onChange={(e) => {
-            setForm((prev) => ({ ...prev, name: e.target.value }));
-            clearFieldError("name");
-          }}
-          className={inputClassName}
-          disabled={isSubmitting}
-        />
-        {fieldErrors.name ? (
-          <p className="mt-2 text-custom-sm text-red">{fieldErrors.name}</p>
-        ) : null}
-      </div>
-
-      <div className="mb-5">
-        <label htmlFor="productDescription" className="block mb-2.5">
-          Description <span className="text-red">*</span>
-        </label>
-        <textarea
-          id="productDescription"
-          name="productDescription"
-          rows={4}
-          value={form.description}
-          onChange={(e) => {
-            setForm((prev) => ({ ...prev, description: e.target.value }));
-            clearFieldError("description");
-          }}
-          className={inputClassName}
-          disabled={isSubmitting}
-        />
-        {fieldErrors.description ? (
-          <p className="mt-2 text-custom-sm text-red">
-            {fieldErrors.description}
-          </p>
-        ) : null}
-      </div>
-
-      <div className="mb-5">
-        <label htmlFor="productSku" className="block mb-2.5">
-          SKU <span className="text-red">*</span>
-        </label>
-        <input
-          type="text"
-          id="productSku"
-          name="productSku"
-          value={form.sku}
-          onChange={(e) => {
-            setForm((prev) => ({ ...prev, sku: e.target.value }));
-            clearFieldError("sku");
-          }}
-          className={inputClassName}
-          disabled={isSubmitting}
-          autoCapitalize="characters"
-          spellCheck={false}
-        />
-        <p className="mt-2 text-custom-sm text-dark-4">
-          Uppercase letters, numbers, hyphens, and underscores.
-        </p>
-        {fieldErrors.sku ? (
-          <p className="mt-2 text-custom-sm text-red">{fieldErrors.sku}</p>
-        ) : null}
-      </div>
-
-      <div className="mb-5">
-        <label className="block mb-2.5">
-          Categories <span className="text-red">*</span>
-        </label>
-        <p className="mb-2.5 text-custom-sm text-dark-4">
-          Select at least one category. Use search to find nested categories.
-        </p>
-        <CategoryTreeSelector
+      {stepNumber === 1 ? (
+        <ProductInfoStep
+          info={state.info}
+          categoryIds={state.categoryIds}
           categories={categories}
-          selectedIds={selectedCategoryIds}
-          onChange={handleCategoriesChange}
-          disabled={isSubmitting}
-          error={fieldErrors.categoryIds ?? null}
+          currencyLabel={currencyLabel}
+          priceHelper={priceHelper}
+          fieldErrors={state.fieldErrors}
+          onInfoChange={patchInfo}
+          onCategoriesChange={(ids) =>
+            setState((prev) => ({
+              ...prev,
+              categoryIds: ids,
+              fieldErrors: Object.fromEntries(
+                Object.entries(prev.fieldErrors).filter(
+                  ([k]) => k !== "categoryIds"
+                )
+              ),
+            }))
+          }
         />
-      </div>
+      ) : null}
 
-      <div className="flex flex-col lg:flex-row gap-5 sm:gap-8 mb-5">
-        <div className="w-full">
-          <label htmlFor="productPrice" className="block mb-2.5">
-            Price <span className="text-red">*</span>
-          </label>
-          <input
-            type="text"
-            inputMode="decimal"
-            id="productPrice"
-            name="productPrice"
-            value={form.price}
-            onChange={(e) => {
-              setForm((prev) => ({ ...prev, price: e.target.value }));
-              clearFieldError("price");
-            }}
-            placeholder="1299.99"
-            className={inputClassName}
-            disabled={isSubmitting}
-          />
-          <p className="mt-2 text-custom-sm text-dark-4">{priceHelper}</p>
-          {fieldErrors.price ? (
-            <p className="mt-2 text-custom-sm text-red">{fieldErrors.price}</p>
-          ) : null}
-        </div>
-        <div className="w-full">
-          <label htmlFor="productCurrency" className="block mb-2.5">
-            Currency
-          </label>
-          <input
-            type="text"
-            id="productCurrency"
-            name="productCurrency"
-            value={currencyLabel}
-            readOnly
-            className={inputClassName}
-          />
-        </div>
-      </div>
+      {stepNumber === 2 ? (
+        <ProductOptionsStep
+          hasOptions={state.hasOptions}
+          options={state.options}
+          singleInventory={state.singleInventory}
+          fieldErrors={state.fieldErrors}
+          onHasOptionsChange={handleHasOptionsChange}
+          onOptionsChange={handleOptionsChange}
+          onSingleInventoryChange={(patch) =>
+            setState((prev) => ({
+              ...prev,
+              singleInventory: { ...prev.singleInventory, ...patch },
+            }))
+          }
+        />
+      ) : null}
 
-      <section className="mt-8 pt-7.5 border-t border-gray-3">
-        <h3 className="font-medium text-lg text-dark mb-5">
-          Product Image <span className="text-red">*</span>
-        </h3>
-        <div className="flex flex-wrap gap-3">
-          {previewUrl ? (
-            <div className="flex flex-col gap-2">
-              <div className="relative">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={previewUrl}
-                  alt="Selected product preview"
-                  className="h-40 w-40 sm:h-48 sm:w-48 rounded-md object-cover border border-gray-3"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={handleRemoveImage}
-                disabled={isSubmitting}
-                aria-label="Remove image"
-                className="text-custom-sm font-medium text-red hover:underline disabled:opacity-50"
-              >
-                Remove
-              </button>
-            </div>
+      {stepNumber === 3 ? (
+        <ProductVariantsStep
+          variants={state.variants}
+          productSku={state.info.sku}
+          fieldErrors={state.fieldErrors}
+          onVariantsChange={(variants) =>
+            setState((prev) => ({ ...prev, variants }))
+          }
+        />
+      ) : null}
+
+      {stepNumber === 4 ? (
+        <ProductMediaStep
+          productImages={state.productImages}
+          options={state.options}
+          hasOptions={state.hasOptions}
+          mediaOptionId={state.mediaOptionId}
+          optionImages={state.optionImages}
+          fieldErrors={state.fieldErrors}
+          onProductImagesChange={(productImages) =>
+            setState((prev) => ({
+              ...prev,
+              productImages,
+              fieldErrors: Object.fromEntries(
+                Object.entries(prev.fieldErrors).filter(([k]) => k !== "images")
+              ),
+            }))
+          }
+          onMediaOptionIdChange={(mediaOptionId) =>
+            setState((prev) => ({ ...prev, mediaOptionId }))
+          }
+          onOptionImagesChange={(optionImages) =>
+            setState((prev) => ({ ...prev, optionImages }))
+          }
+        />
+      ) : null}
+
+      {stepNumber === 5 ? (
+        <ProductReviewStep
+          info={state.info}
+          categoryIds={state.categoryIds}
+          categories={categories}
+          currencyLabel={currencyLabel}
+          hasOptions={state.hasOptions}
+          options={state.options}
+          variants={state.variants}
+          productImages={state.productImages}
+          optionImages={state.optionImages}
+          onEditStep={goToStep}
+        />
+      ) : null}
+
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          {stepNumber === 1 ? (
+            <button
+              type="button"
+              onClick={handleLeave}
+              className={secondaryButtonClassName}
+            >
+              Cancel
+            </button>
           ) : (
-            <div
-              className="h-40 w-40 sm:h-48 sm:w-48 rounded-md border border-gray-3 bg-gray-1"
-              aria-hidden="true"
-            />
+            <button
+              type="button"
+              onClick={handleBack}
+              className={outlineButtonClassName}
+            >
+              ← Back
+            </button>
           )}
-
+        </div>
+        <div>
           <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={isSubmitting}
-            aria-label="Add product image"
-            className="h-40 w-40 sm:h-48 sm:w-48 rounded-lg border border-dashed border-gray-3 bg-gray-1 flex flex-col items-center justify-center gap-1 px-3 text-center hover:border-blue disabled:opacity-50"
+            onClick={handleContinue}
+            disabled={state.isSubmitting}
+            className={primaryButtonClassName}
           >
-            <span className="text-custom-sm font-medium text-blue">
-              {previewUrl ? "Change image" : "+ Add image"}
-            </span>
-            <span className="text-custom-xs text-dark-4">PNG, JPG, WEBP</span>
+            {state.isSubmitting
+              ? "Creating…"
+              : stepNumber === 5
+                ? state.createdProductId
+                  ? "Retry Create"
+                  : "Create Product"
+                : "Continue →"}
           </button>
         </div>
-
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept={ACCEPTED_IMAGE_TYPES.join(",")}
-          className="sr-only"
-          onChange={handleImageChange}
-          disabled={isSubmitting}
-        />
-
-        {fieldErrors.image ? (
-          <p className="mt-3 text-custom-sm text-red">{fieldErrors.image}</p>
-        ) : null}
-      </section>
-
-      <div className="flex flex-wrap gap-3 mt-8">
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className={`inline-flex font-medium text-white py-3 px-7 rounded-md ease-out duration-200 ${
-            isSubmitting
-              ? "bg-gray-4 cursor-not-allowed"
-              : "bg-blue hover:bg-blue-dark"
-          }`}
-        >
-          {isSubmitting ? "Creating..." : "Create Product"}
-        </button>
-        <button
-          type="button"
-          onClick={handleCancel}
-          disabled={isSubmitting}
-          className="inline-flex font-medium text-dark bg-gray-2 py-3 px-7 rounded-md ease-out duration-200 hover:bg-gray-3 disabled:opacity-50"
-        >
-          Cancel
-        </button>
       </div>
-    </form>
+    </div>
   );
 }

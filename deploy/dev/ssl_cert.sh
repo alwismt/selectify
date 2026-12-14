@@ -3,7 +3,7 @@
 ## New cert1 for local development
 #certbot certonly \
 #  --standalone \
-#  -d selectify.alwis.dev \
+#  -d selectify.ewisnet.com \
 #  --config-dir ./cert \
 #  --work-dir ./cert/work \
 #  --logs-dir ./cert/logs

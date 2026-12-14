@@ -44,5 +44,26 @@ func RegisterRoutes(r chi.Router) {
 		// POST /api/v1/merchant/products CreateProduct
 		r.Method(http.MethodPost, "/", handlers.MerchantSessionHandler(
 			handlers.MerchantAccessHandler(c.CreateProduct, permission.Product.Create)))
+
+		// GET /api/v1/merchant/products/{product_id}/options GetProductOptions
+		r.Method(http.MethodGet, "/"+params.ProductIdParm+"/options",
+			handlers.MerchantSessionHandler(
+				handlers.MerchantAccessHandler(
+					handlers.MerchantProductHandler(c.GetProductOptions),
+					permission.Product.Read)))
+
+		// POST /api/v1/merchant/products/{product_id}/options CreateProductOptions
+		r.Method(http.MethodPost, "/"+params.ProductIdParm+"/options",
+			handlers.MerchantSessionHandler(
+				handlers.MerchantAccessHandler(
+					handlers.MerchantProductHandler(c.CreateProductOptions),
+					permission.Product.Create)))
+
+		// POST /api/v1/merchant/products/{product_id}/variants CreateVariantForProduct
+		r.Method(http.MethodPost, "/"+params.ProductIdParm+"/variants",
+			handlers.MerchantSessionHandler(
+				handlers.MerchantAccessHandler(
+					handlers.MerchantProductHandler(c.CreateVariantForProduct),
+					permission.Product.Create)))
 	})
 }

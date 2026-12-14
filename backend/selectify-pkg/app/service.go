@@ -21,18 +21,38 @@ type SVC struct {
 func NewService() *SVC {
 	svc := new(SVC)
 	svc.EventPublisher = service.NewSQSEventPublisher(appEnv.repo.EventRepo)
-	svc.AuthService = service.NewAuthService(svc.EventPublisher, appEnv.repo.UserRepo, appEnv.repo.TxRepo,
-		appEnv.repo.UserRoleRepo, appEnv.repo.UserSessionRepo, appEnv.repo.UserDeviceRepo, appEnv.repo.PasswordResetRepo)
+	svc.AuthService = service.NewAuthService(svc.EventPublisher,
+		appEnv.repo.UserRepo,
+		appEnv.repo.TxRepo,
+		appEnv.repo.UserRoleRepo,
+		appEnv.repo.UserSessionRepo,
+		appEnv.repo.UserDeviceRepo,
+		appEnv.repo.PasswordResetRepo)
+
 	svc.CategoryService = service.NewCategoryService(appEnv.repo.CategoryRepo)
 	svc.StorageService = service.NewStorageService()
-	svc.ProductService = service.NewProductService(svc.StorageService, svc.CategoryService, appEnv.repo.ProductRepo,
-		appEnv.repo.ProductFileRepo, appEnv.repo.TxRepo)
-	svc.ProductVariantsService = service.NewProductVariantsService(appEnv.repo.ProductVariantsRepo, appEnv.repo.ProductFileRepo)
-	svc.CartService = service.NewCartService(appEnv.repo.CartRepo, appEnv.repo.ProductRepo, appEnv.repo.ProductVariantsRepo)
-	svc.OrderService = service.NewOrderService(svc.CartService, appEnv.repo.OrderRepo, appEnv.repo.TxRepo, appEnv.repo.ProductVariantsRepo,
-		appEnv.grpcCli.PaymentClient, appEnv.repo.UserAddressRepo, appEnv.repo.CurrencyRepo)
+	svc.ProductService = service.NewProductService(svc.StorageService,
+		svc.CategoryService,
+		appEnv.repo.ProductRepo,
+		appEnv.repo.ProductFileRepo,
+		appEnv.repo.TxRepo)
+
+	svc.ProductVariantsService = service.NewProductVariantsService(
+		appEnv.repo.ProductVariantsRepo,
+		appEnv.repo.ProductOptionsRepo,
+		appEnv.repo.TxRepo,
+	)
+
+	svc.CartService = service.NewCartService(
+		appEnv.repo.CartRepo,
+		appEnv.repo.ProductRepo,
+		appEnv.repo.ProductVariantsRepo,
+		appEnv.repo.ProductOptionsRepo,
+	)
+	svc.OrderService = service.NewOrderService(svc.CartService, appEnv.repo.OrderRepo, appEnv.repo.TxRepo,
+		appEnv.repo.ProductVariantsRepo, appEnv.grpcCli.PaymentClient, appEnv.repo.UserAddressRepo, appEnv.repo.CurrencyRepo)
 	svc.PaymentService = service.NewPaymentService(appEnv.repo.OrderRepo, appEnv.repo.PaymentRepo)
-	svc.UserService = service.NewUserService(service.NewStorageService(), appEnv.repo.TxRepo, appEnv.repo.UserFileRepo,
+	svc.UserService = service.NewUserService(svc.StorageService, appEnv.repo.TxRepo, appEnv.repo.UserFileRepo,
 		appEnv.repo.UserRepo, nil, nil)
 	svc.SiteConfigService = service.NewSiteConfigService(appEnv.repo.CurrencyRepo)
 	return svc

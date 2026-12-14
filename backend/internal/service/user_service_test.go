@@ -24,9 +24,9 @@ type mockStorageService struct {
 	deleteErr      error
 }
 
-func (m *mockStorageService) UploadFile(_ context.Context, file io.Reader, objectKey string, contentType string) error {
+func (m *mockStorageService) UploadFile(_ context.Context, file model.FileStream, objectKey string) error {
 	m.gotObjectKey = objectKey
-	m.gotContentType = contentType
+	m.gotContentType = file.ContentType()
 
 	body, err := io.ReadAll(file)
 	if err != nil {
@@ -99,7 +99,7 @@ func TestUserService_UpsertUserImage(t *testing.T) {
 	svc := NewUserService(storage, txRepo, userFileRepo, nil, nil, nil)
 	user := &model.User{ID: 1}
 
-	userFile, err := svc.UpsertUserImage(context.Background(), user, strings.NewReader("image-bytes"), "image/png")
+	userFile, err := svc.UpsertUserImage(context.Background(), user, model.NewFileStream(io.NopCloser(strings.NewReader("image-bytes")), "image/png", 11))
 	require.NoError(t, err)
 	require.NotNil(t, userFile)
 	require.Equal(t, uint(1), userFile.UserID)
@@ -121,7 +121,7 @@ func TestUserService_UpsertUserImage_RollsBackWhenUploadFails(t *testing.T) {
 	svc := NewUserService(storage, txRepo, userFileRepo, nil, nil, nil)
 	user := &model.User{ID: 1}
 
-	userFile, err := svc.UpsertUserImage(context.Background(), user, strings.NewReader("image-bytes"), "image/png")
+	userFile, err := svc.UpsertUserImage(context.Background(), user, model.NewFileStream(io.NopCloser(strings.NewReader("image-bytes")), "image/png", 11))
 	require.Error(t, err)
 	require.Nil(t, userFile)
 	require.NotNil(t, userFileRepo.gotFile)
@@ -137,7 +137,7 @@ func TestUserService_UpsertUserImage_ReplacesExistingImage(t *testing.T) {
 	svc := NewUserService(storage, txRepo, userFileRepo, nil, nil, nil)
 	user := &model.User{ID: 1}
 
-	userFile, err := svc.UpsertUserImage(context.Background(), user, strings.NewReader("new-image-bytes"), "image/png")
+	userFile, err := svc.UpsertUserImage(context.Background(), user, model.NewFileStream(io.NopCloser(strings.NewReader("new-image-bytes")), "image/png", 15))
 	require.NoError(t, err)
 	require.NotNil(t, userFile)
 	require.NotEqual(t, oldFile.ID, userFile.ID)

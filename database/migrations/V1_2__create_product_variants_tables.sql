@@ -3,6 +3,7 @@ CREATE TABLE product_variants (
     product_id    BIGINT NOT NULL REFERENCES product(product_id) ON DELETE CASCADE,
     sku           TEXT UNIQUE NOT NULL,
     price_amount  BIGINT NOT NULL,
+    is_active     BOOLEAN NOT NULL DEFAULT TRUE,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at    TIMESTAMPTZ

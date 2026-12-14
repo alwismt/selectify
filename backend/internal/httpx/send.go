@@ -19,14 +19,14 @@ type Sender interface {
 	Send(w http.ResponseWriter) error
 }
 
-func NewJsonSender(data interface{}, status int) Sender {
+func NewJsonSender(data any, status int) Sender {
 	return &jsonSender{
 		data:   data,
 		status: status,
 	}
 }
 
-func SendJson(w http.ResponseWriter, status int, data interface{}) error {
+func SendJson(w http.ResponseWriter, status int, data any) error {
 	return NewJsonSender(data, status).Send(w)
 }
 

@@ -1,13 +1,16 @@
 package request
 
+import "strings"
+
 type ProductVariantRequest struct {
-	SKU        string                    `json:"sku" validate:"required"`
-	Price      uint64                    `json:"price" validate:"required,gt=0"`
-	Quantity   uint                      `json:"quantity" validate:"required,gt=0"`
-	Attributes []VariantAttributeRequest `json:"attributes" validate:"dive"`
+	SKU            string `json:"sku" validate:"required,sku"`
+	Price          uint64 `json:"price" validate:"required,gt=0"`
+	Quantity       uint   `json:"quantity" validate:"required,gt=0"`
+	OptionValueIDs []uint `json:"option_value_ids" validate:"required,min=1,dive,gt=0"`
 }
 
-type VariantAttributeRequest struct {
-	Name  string `json:"name" validate:"required"`
-	Value string `json:"value" validate:"required"`
+func (r *ProductVariantRequest) Sanitize() {
+	if r.SKU != "" {
+		r.SKU = strings.ToUpper(strings.TrimSpace(r.SKU))
+	}
 }

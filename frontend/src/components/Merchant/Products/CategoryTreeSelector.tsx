@@ -9,6 +9,10 @@ import {
   type MouseEvent,
 } from "react";
 import type { ApiCategory } from "@/types/category";
+import {
+  merchantCompactInputClassName,
+  withInputError,
+} from "./formStyles";
 
 type CategoryTreeSelectorProps = {
   categories: ApiCategory[];
@@ -28,10 +32,7 @@ const depthPadding = [
 ] as const;
 
 const triggerClassName =
-  "w-full rounded-md border border-gray-3 bg-gray-1 py-2.5 px-5 text-left outline-none duration-200 focus:border-transparent focus:shadow-input focus:ring-2 focus:ring-blue/20 disabled:opacity-50 disabled:cursor-not-allowed";
-
-const searchInputClassName =
-  "rounded-md border border-gray-3 bg-white placeholder:text-dark-5 w-full py-2 px-3 text-custom-sm outline-none duration-200 focus:border-transparent focus:shadow-input focus:ring-2 focus:ring-blue/20";
+  "w-full rounded-md border border-gray-3 bg-white py-2.5 px-5 text-left outline-none duration-200 hover:border-gray-4 focus:border-blue focus:ring-2 focus:ring-blue/10 disabled:cursor-not-allowed disabled:bg-gray-1 disabled:text-dark-4 disabled:opacity-100";
 
 function collectCategoryMap(
   categories: ApiCategory[],
@@ -44,6 +45,26 @@ function collectCategoryMap(
     }
   }
   return map;
+}
+
+function findCategoryPathNames(
+  categories: ApiCategory[],
+  categoryId: number,
+  parentPath: string[] = []
+): string[] | null {
+  for (const category of categories) {
+    const path = [...parentPath, category.name];
+    if (category.categoryId === categoryId) return path;
+    if (category.children?.length) {
+      const found = findCategoryPathNames(
+        category.children,
+        categoryId,
+        path
+      );
+      if (found) return found;
+    }
+  }
+  return null;
 }
 
 /** Ancestor ids that must be expanded to reveal currently selected categories. */
@@ -245,9 +266,18 @@ export default function CategoryTreeSelector({
 
   const selectedCategories = useMemo(() => {
     return selectedIds
-      .map((id) => categoryMap.get(id))
-      .filter((c): c is ApiCategory => c != null);
-  }, [selectedIds, categoryMap]);
+      .map((id) => {
+        const category = categoryMap.get(id);
+        if (!category) return null;
+        const path =
+          findCategoryPathNames(categories, id) ?? [category.name];
+        return { category, path };
+      })
+      .filter(
+        (item): item is { category: ApiCategory; path: string[] } =>
+          item != null
+      );
+  }, [selectedIds, categoryMap, categories]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -361,8 +391,8 @@ export default function CategoryTreeSelector({
     <div ref={containerRef} className="relative">
       <button
         type="button"
-        className={`${triggerClassName} flex items-center justify-between gap-3 ${
-          isOpen ? "ring-2 ring-blue/20" : ""
+        className={`${withInputError(triggerClassName, Boolean(error))} flex items-center justify-between gap-3 ${
+          isOpen ? "border-blue ring-2 ring-blue/10" : ""
         }`}
         onClick={handleTriggerClick}
         onKeyDown={handleTriggerKeyDown}
@@ -371,7 +401,7 @@ export default function CategoryTreeSelector({
         aria-expanded={isOpen}
       >
         <span
-          className={selectedIds.length > 0 ? "text-dark" : "text-dark-5"}
+          className={selectedIds.length > 0 ? "text-dark" : "text-gray-5"}
         >
           {selectedIds.length > 0
             ? `${selectedIds.length} categor${
@@ -389,64 +419,107 @@ export default function CategoryTreeSelector({
         </span>
       </button>
 
-      {selectedCategories.length > 0 ? (
+      {isOpen ? (
+        <div className="absolute left-0 right-0 z-20 mt-1.5 overflow-hidden rounded-md border border-gray-3 bg-white shadow-1">
+          <div className="flex flex-col sm:flex-row">
+            <div className="min-w-0 flex-1 border-b border-gray-3 sm:border-b-0 sm:border-r">
+              <div className="border-b border-gray-3 p-3">
+                <input
+                  ref={searchInputRef}
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search categories..."
+                  className={merchantCompactInputClassName}
+                  disabled={disabled}
+                  autoComplete="off"
+                />
+              </div>
+              <div className="max-h-[280px] overflow-y-auto py-2 px-2">
+                {filteredCategories.length === 0 ? (
+                  <p className="px-3 py-2 text-custom-sm text-dark-4">
+                    No categories match your search.
+                  </p>
+                ) : (
+                  <ul className="list-none" role="listbox" aria-multiselectable>
+                    {filteredCategories.map((category) => (
+                      <CategoryTreeNode
+                        key={category.categoryId}
+                        category={category}
+                        depth={0}
+                        selectedIds={selectedIds}
+                        expandedIds={expandedIds}
+                        onToggleSelect={handleToggleSelect}
+                        onToggleExpand={handleToggleExpand}
+                        disabled={disabled}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+
+            <div className="flex w-full shrink-0 flex-col bg-gray-1 sm:w-[42%]">
+              <div className="border-b border-gray-3 px-3 py-2.5">
+                <p className="text-custom-sm font-medium text-dark">
+                  Selected categories
+                </p>
+              </div>
+              <div className="max-h-[280px] overflow-y-auto p-3">
+                {selectedCategories.length === 0 ? (
+                  <p className="text-custom-sm text-dark-4">
+                    No categories selected.
+                  </p>
+                ) : (
+                  <ul className="flex flex-col gap-2">
+                    {selectedCategories.map(({ category, path }) => (
+                      <li
+                        key={category.categoryId}
+                        className="flex items-start justify-between gap-2 rounded-md border border-gray-3 bg-white px-2.5 py-2"
+                      >
+                        <span className="min-w-0 text-custom-sm text-dark">
+                          {path.join(" › ")}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label={`Remove ${category.name}`}
+                          disabled={disabled}
+                          onClick={() =>
+                            handleToggleSelect(category.categoryId, false)
+                          }
+                          className="shrink-0 text-dark-4 hover:text-red disabled:opacity-50"
+                        >
+                          ×
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {!isOpen && selectedCategories.length > 0 ? (
         <div className="mt-2.5 flex flex-wrap gap-2">
-          {selectedCategories.map((category) => (
+          {selectedCategories.map(({ category, path }) => (
             <span
               key={category.categoryId}
-              className="inline-flex items-center gap-1.5 rounded-md bg-gray-2 px-2.5 py-1 text-custom-sm text-dark"
+              className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-gray-2 px-2.5 py-1 text-custom-sm text-dark"
             >
-              {category.name}
+              <span className="truncate">{path.join(" › ")}</span>
               <button
                 type="button"
                 aria-label={`Remove ${category.name}`}
                 disabled={disabled}
                 onClick={() => handleToggleSelect(category.categoryId, false)}
-                className="text-dark-4 hover:text-red disabled:opacity-50"
+                className="shrink-0 text-dark-4 hover:text-red disabled:opacity-50"
               >
                 ×
               </button>
             </span>
           ))}
-        </div>
-      ) : null}
-
-      {isOpen ? (
-        <div className="absolute left-0 right-0 z-20 mt-1.5 rounded-md border border-gray-3 bg-white shadow-1">
-          <div className="border-b border-gray-3 p-3">
-            <input
-              ref={searchInputRef}
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search categories..."
-              className={searchInputClassName}
-              disabled={disabled}
-              autoComplete="off"
-            />
-          </div>
-          <div className="max-h-[320px] overflow-y-auto py-2 px-2">
-            {filteredCategories.length === 0 ? (
-              <p className="px-3 py-2 text-custom-sm text-dark-4">
-                No categories match your search.
-              </p>
-            ) : (
-              <ul className="list-none" role="listbox" aria-multiselectable>
-                {filteredCategories.map((category) => (
-                  <CategoryTreeNode
-                    key={category.categoryId}
-                    category={category}
-                    depth={0}
-                    selectedIds={selectedIds}
-                    expandedIds={expandedIds}
-                    onToggleSelect={handleToggleSelect}
-                    onToggleExpand={handleToggleExpand}
-                    disabled={disabled}
-                  />
-                ))}
-              </ul>
-            )}
-          </div>
         </div>
       ) : null}
 

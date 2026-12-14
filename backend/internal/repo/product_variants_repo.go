@@ -23,7 +23,11 @@ type ProductVariantsRepo interface {
 	GetVariantsByID(ctx context.Context, variantId uint) (*model.ProductVariant, error)
 	GetVariantsByIDs(ctx context.Context, variantIDs []uint) (model.ProductVariants, error)
 	ReserveStockForCheckout(ctx context.Context, tx *sqlx.Tx, variantID uint, qty uint) error
-	GetAttrByVariantsIDs(ctx context.Context, variantIDs []uint) (model.ProductVariantAttributes, error)
+
+	/** Merchants **/
+
+	// CreateVariantWithTx creates a new product variant row only.
+	CreateVariantWithTx(ctx context.Context, tx *sqlx.Tx, variant *model.ProductVariant) error
 }
 
 func NewProductVariantRepo(db *db.DatabaseConnection) ProductVariantsRepo {
@@ -36,12 +40,40 @@ func NewProductVariantRepo(db *db.DatabaseConnection) ProductVariantsRepo {
 type variantRow struct {
 	model.ProductVariant `db:",inline"`
 
-	AttrsJSON []byte          `db:"product_variant_attributes"`
-	FilesJSON json.RawMessage `db:"product_files"`
+	OptionsJSON []byte          `db:"product_variant_option_values"`
+	FilesJSON   json.RawMessage `db:"product_files"`
 }
 
+const variantOptionsSelect = `
+			COALESCE(
+				options.options,
+				'[]'::json
+			) AS product_variant_option_values`
+
+const variantOptionsLateral = `
+		LEFT JOIN LATERAL (
+			SELECT json_agg(
+				json_build_object(
+					'variant_id', pvov.variant_id,
+					'option_id', pvov.option_id,
+					'option_value_id', pvov.option_value_id,
+					'name', po.name,
+					'value', pov.value,
+					'position', po.position
+				)
+				ORDER BY po.position
+			) AS options
+			FROM product_variant_option_values pvov
+			JOIN product_options po
+				ON po.id = pvov.option_id
+			JOIN product_option_values pov
+				ON pov.id = pvov.option_value_id
+			   AND pov.option_id = pvov.option_id
+			WHERE pvov.variant_id = v.id
+		) options ON TRUE`
+
 func (r *productVariantsRepo) GetVariantsForProduct(ctx context.Context, productID uint) (model.ProductVariants, error) {
-	const q = `SELECT
+	q := `SELECT
 			v.id,
 			v.product_id,
 			v.sku,
@@ -51,33 +83,14 @@ func (r *productVariantsRepo) GetVariantsForProduct(ctx context.Context, product
 			v.deleted_at,
 			v.stock_qty,
 			v.reserved_qty,
-
-			COALESCE(
-				attrs.attributes,
-				'[]'::json
-			) AS product_variant_attributes,
-
+			` + variantOptionsSelect + `,
 			COALESCE(
 				files.files,
 				'[]'::json
 			) AS product_files
 
 		FROM product_variants v
-
-		LEFT JOIN LATERAL (
-			SELECT json_agg(
-				json_build_object(
-					'id', a.id,
-					'variant_id', a.variant_id,
-					'name', a.name,
-					'value', a.value
-				)
-				ORDER BY a.id
-			) AS attributes
-			FROM product_variant_attributes a
-			WHERE a.variant_id = v.id
-		) attrs ON TRUE
-
+		` + variantOptionsLateral + `
 		LEFT JOIN LATERAL (
 			SELECT json_agg(
 				json_build_object(
@@ -97,18 +110,12 @@ func (r *productVariantsRepo) GetVariantsForProduct(ctx context.Context, product
 
 		WHERE v.product_id = $1
 		  AND v.deleted_at IS NULL
-		ORDER BY v.id;
-	`
+		ORDER BY v.id`
 
 	var rows []variantRow
 
 	if err := r.roDb.SelectContext(ctx, &rows, q, productID); err != nil {
-		return nil, logger.Errorf(
-			ctx,
-			err,
-			"failed to fetch product variants for product %d",
-			productID,
-		)
+		return nil, logger.Errorf(ctx, err, "failed to fetch product variants for product %d", productID)
 	}
 
 	variants := make(model.ProductVariants, 0, len(rows))
@@ -116,31 +123,15 @@ func (r *productVariantsRepo) GetVariantsForProduct(ctx context.Context, product
 	for _, row := range rows {
 		variant := row.ProductVariant
 
-		if len(row.AttrsJSON) > 0 {
-			if err := json.Unmarshal(
-				row.AttrsJSON,
-				&variant.ProductVariantAttributes,
-			); err != nil {
-				return nil, logger.Errorf(
-					ctx,
-					err,
-					"failed to unmarshal attributes for variant %d",
-					variant.ID,
-				)
+		if len(row.OptionsJSON) > 0 {
+			if err := json.Unmarshal(row.OptionsJSON, &variant.ProductVariantOptionValues); err != nil {
+				return nil, logger.Errorf(ctx, err, "failed to unmarshal option values for variant %d", variant.ID)
 			}
 		}
 
 		if len(row.FilesJSON) > 0 {
-			if err := json.Unmarshal(
-				row.FilesJSON,
-				&variant.ProductFiles,
-			); err != nil {
-				return nil, logger.Errorf(
-					ctx,
-					err,
-					"failed to unmarshal files for variant %d",
-					variant.ID,
-				)
+			if err := json.Unmarshal(row.FilesJSON, &variant.ProductFiles); err != nil {
+				return nil, logger.Errorf(ctx, err, "failed to unmarshal files for variant %d", variant.ID)
 			}
 		}
 
@@ -151,36 +142,32 @@ func (r *productVariantsRepo) GetVariantsForProduct(ctx context.Context, product
 }
 
 func (r *productVariantsRepo) GetVariantsByID(ctx context.Context, variantId uint) (*model.ProductVariant, error) {
-	const q = `SELECT v.id, v.product_id, v.sku, v.price_amount, v.created_at, v.updated_at, v.deleted_at,
-		v.stock_qty, v.reserved_qty,
-		COALESCE(
-			json_agg(
-				json_build_object(
-					'id', a.id,
-					'variant_id', a.variant_id,
-					'name', a.name,
-					'value', a.value
-				)
-			) FILTER (WHERE a.id IS NOT NULL),
-	'[]'::json
-	) AS product_variant_attributes
-	FROM product_variants v
-	LEFT JOIN product_variant_attributes a ON a.variant_id = v.id
-	WHERE v.id = $1
-	AND v.deleted_at IS NULL
-	GROUP BY
-	v.id, v.product_id, v.sku, v.price_amount, v.created_at, v.updated_at, v.deleted_at,
-		v.stock_qty, v.reserved_qty;`
+	q := `SELECT
+			v.id,
+			v.product_id,
+			v.sku,
+			v.price_amount,
+			v.created_at,
+			v.updated_at,
+			v.deleted_at,
+			v.stock_qty,
+			v.reserved_qty,
+			` + variantOptionsSelect + `
+		FROM product_variants v
+		` + variantOptionsLateral + `
+		WHERE v.id = $1
+		  AND v.deleted_at IS NULL`
 
 	var row variantRow
 	if err := r.roDb.GetContext(ctx, &row, q, variantId); err != nil {
-		err = logger.Errorf(ctx, err, "failed to fetch product variant %d", variantId)
-		return nil, err
+		return nil, logger.Errorf(ctx, err, "failed to fetch product variant %d", variantId)
 	}
+
 	v := row.ProductVariant
-	// attributes
-	if len(row.AttrsJSON) > 0 {
-		_ = json.Unmarshal(row.AttrsJSON, &v.ProductVariantAttributes)
+	if len(row.OptionsJSON) > 0 {
+		if err := json.Unmarshal(row.OptionsJSON, &v.ProductVariantOptionValues); err != nil {
+			return nil, logger.Errorf(ctx, err, "failed to unmarshal option values for variant %d", v.ID)
+		}
 	}
 	return &v, nil
 }
@@ -203,21 +190,6 @@ func (r *productVariantsRepo) GetVariantsByIDs(ctx context.Context, variantIDs [
 	return variants, nil
 }
 
-func (r *productVariantsRepo) GetAttrByVariantsIDs(ctx context.Context, variantIDs []uint) (model.ProductVariantAttributes, error) {
-	var attrs model.ProductVariantAttributes
-
-	if len(variantIDs) == 0 {
-		return attrs, nil
-	}
-
-	q := `SELECT * FROM product_variant_attributes WHERE variant_id = ANY($1);`
-
-	if err := r.roDb.SelectContext(ctx, &attrs, q, pq.Array(variantIDs)); err != nil {
-		return nil, logger.Errorf(ctx, err, "failed to get variant attributes")
-	}
-	return attrs, nil
-}
-
 func (r *productVariantsRepo) ReserveStockForCheckout(ctx context.Context, tx *sqlx.Tx, variantID uint, qty uint) error {
 	const q = `UPDATE product_variants
         SET reserved_qty = reserved_qty + $2,
@@ -237,5 +209,18 @@ func (r *productVariantsRepo) ReserveStockForCheckout(ctx context.Context, tx *s
 	if rows == 0 {
 		return logger.Errorf(ctx, nil, "insufficient stock for variant %d", variantID)
 	}
+	return nil
+}
+
+func (r *productVariantsRepo) CreateVariantWithTx(ctx context.Context, tx *sqlx.Tx, variant *model.ProductVariant) error {
+	const q = `INSERT INTO product_variants (product_id, sku, price_amount, stock_qty, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, now(), now())
+		RETURNING id`
+
+	if err := tx.QueryRowContext(ctx, q, variant.ProductID, variant.SKU, variant.PriceAmount,
+		variant.StockQty).Scan(&variant.ID); err != nil {
+		return logger.Errorf(ctx, err, "failed to create product variant")
+	}
+
 	return nil
 }

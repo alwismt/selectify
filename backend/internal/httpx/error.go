@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/lib/pq"
+
 	"alwis.dev/selectify/internal/logger"
 )
 
@@ -18,6 +20,11 @@ var (
 	ErrUnauthorized   = errors.New("unauthorized")
 	ErrForbidden      = errors.New("forbidden")
 	ErrBadRequest     = errors.New("bad_request")
+
+	ErrInvalidOptionValues     = errors.New("Invalid option values for this product")
+	ErrDuplicateOptionValueID  = errors.New("Duplicate option value selected")
+	ErrMultipleValuesForOption = errors.New("Only one value can be selected per option")
+	ErrOptionValueNotFound     = errors.New("Option value does not exist")
 )
 
 var (
@@ -32,7 +39,8 @@ func SendError(w http.ResponseWriter, err error) {
 		}
 		return
 	}
-	if nErr := SendJson(w, http.StatusBadRequest, &StatusResponse{Status: "error", Message: err.Error()}); nErr != nil {
+
+	if nErr := SendJson(w, http.StatusBadRequest, &StatusResponse{Status: "error", Message: ParseError(err)}); nErr != nil {
 		_ = logger.Error(context.Background(), nErr, "Failed to send json response")
 	}
 }
@@ -57,4 +65,57 @@ func SendNotFound(w http.ResponseWriter) {
 func SendUnAuthorizedWithNotFoud(w http.ResponseWriter) {
 	DeleteSessionCookies(w)
 	SendNotFound(w)
+}
+
+func ParseError(err error) string {
+	if err == nil {
+		return "Something went wrong"
+	}
+
+	var pqErr *pq.Error
+	if errors.As(err, &pqErr) {
+		switch pqErr.Code {
+		case "23505":
+			return uniqueConstraintMessage(pqErr.Constraint)
+
+		case "23503":
+			return "Referenced item does not exist"
+
+		case "23502":
+			return "A required value is missing"
+
+		case "23514":
+			return "Invalid value"
+
+		default:
+			return "Something went wrong"
+		}
+	}
+
+	switch {
+	case errors.Is(err, ErrInvalidOptionValues),
+		errors.Is(err, ErrDuplicateOptionValueID),
+		errors.Is(err, ErrMultipleValuesForOption),
+		errors.Is(err, ErrOptionValueNotFound):
+		return err.Error()
+	}
+
+	return "Something went wrong"
+}
+
+func uniqueConstraintMessage(constraint string) string {
+	switch constraint {
+	case "product_variants_sku_key":
+		return "SKU already exists"
+	case "product_variant_option_values_pkey":
+		return "Only one value can be selected per option"
+	case "uq_product_variant_option_values_variant_value":
+		return "Option value already linked to this variant"
+	case "uq_product_options_product_name":
+		return "Option name already exists for this product"
+	case "uq_product_option_values_option_value":
+		return "Option value already exists"
+	default:
+		return "This value already exists"
+	}
 }

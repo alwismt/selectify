@@ -25,36 +25,14 @@ export function formatOrderDate(createdAt: string): string {
   });
 }
 
-export type MoneyCurrency = {
-  code: string;
-  minorUnit: number;
-};
+export type { MoneyCurrency } from "@selectify/shared";
+export { formatMoney, intlCurrencyMinorUnit } from "@selectify/shared";
 
-/**
- * Format an integer minor-unit amount for display.
- * Converts to major units only at the presentation boundary.
- */
-export function formatMoney(
-  amountMinor: number,
-  currency: MoneyCurrency
-): string {
-  const units =
-    typeof currency.minorUnit === "number" &&
-    Number.isFinite(currency.minorUnit) &&
-    currency.minorUnit >= 0
-      ? currency.minorUnit
-      : 0;
-  const amount = Number.isFinite(amountMinor)
-    ? amountMinor / 10 ** units
-    : 0;
-
-  return new Intl.NumberFormat("en", {
-    style: "currency",
-    currency: currency.code,
-    minimumFractionDigits: units,
-    maximumFractionDigits: units,
-  }).format(amount);
-}
+import {
+  formatMoney,
+  intlCurrencyMinorUnit,
+  type MoneyCurrency,
+} from "@selectify/shared";
 
 /**
  * Resolve currency metadata for an order financial snapshot.
@@ -71,19 +49,6 @@ export function resolveOrderMoneyCurrency(
   }
   const minorUnit = intlCurrencyMinorUnit(code);
   return { code, minorUnit };
-}
-
-/** ISO/Intl fraction digits for a currency code (display-only fallback). */
-export function intlCurrencyMinorUnit(currencyCode: string): number {
-  try {
-    const digits = new Intl.NumberFormat("en", {
-      style: "currency",
-      currency: currencyCode,
-    }).resolvedOptions().maximumFractionDigits;
-    return typeof digits === "number" && digits >= 0 ? digits : 2;
-  } catch {
-    return 2;
-  }
 }
 
 /**
@@ -129,6 +94,10 @@ export function formatMinorToMajorInput(
 /**
  * Parse a human-readable major-unit amount (e.g. "1299.99") into integer
  * minor units using integer arithmetic only. Returns null if invalid or <= 0.
+ *
+ * When minorUnit > 0, requires an explicit decimal and exactly that many
+ * fraction digits (e.g. "400" and "400.5" are rejected for minorUnit 2).
+ * When minorUnit === 0, requires a whole number only.
  */
 export function parseMajorAmountToMinor(
   input: string,
@@ -144,16 +113,17 @@ export function parseMajorAmountToMinor(
       ? minorUnit
       : 2;
 
-  if (!/^\d+(\.\d+)?$/.test(trimmed)) return null;
+  const pattern =
+    units === 0
+      ? /^\d+$/
+      : new RegExp(`^\\d+\\.\\d{${units}}$`);
+  if (!pattern.test(trimmed)) return null;
 
   const [wholePart, fractionPart = ""] = trimmed.split(".");
-  if (fractionPart.length > units) return null;
-
   const whole = Number(wholePart);
   if (!Number.isInteger(whole) || whole < 0) return null;
 
-  const paddedFraction = fractionPart.padEnd(units, "0");
-  const fraction = units === 0 ? 0 : Number(paddedFraction);
+  const fraction = units === 0 ? 0 : Number(fractionPart);
   if (!Number.isInteger(fraction) || fraction < 0) return null;
 
   const scale = 10 ** units;
@@ -161,4 +131,17 @@ export function parseMajorAmountToMinor(
   if (!Number.isInteger(amountMinor) || amountMinor <= 0) return null;
 
   return amountMinor;
+}
+
+/** Client validation message when a major-unit price fails parse. */
+export function majorPriceInvalidMessage(minorUnit = 2): string {
+  const units =
+    typeof minorUnit === "number" &&
+    Number.isInteger(minorUnit) &&
+    minorUnit >= 0
+      ? minorUnit
+      : 2;
+  if (units === 0) return "Invalid value";
+  const example = `399.${"9".repeat(units)}`;
+  return `Enter price with decimals (e.g. ${example})`;
 }

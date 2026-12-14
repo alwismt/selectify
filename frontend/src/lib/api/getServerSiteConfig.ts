@@ -1,18 +1,7 @@
 import { cache } from "react";
+import { isSiteCurrency, type SiteConfig, type SiteCurrency } from "@/types/siteConfig";
 import { apiUrl, API_PATHS } from "./config";
-import type { SiteConfig, SiteCurrency } from "@/types/siteConfig";
 
-function isSiteCurrency(value: unknown): value is SiteCurrency {
-  if (!value || typeof value !== "object") return false;
-  const item = value as Record<string, unknown>;
-  return (
-    typeof item.code === "string" &&
-    typeof item.name === "string" &&
-    typeof item.minorUnit === "number" &&
-    typeof item.isActive === "boolean" &&
-    typeof item.isDefault === "boolean"
-  );
-}
 
 /**
  * Server-only: fetches site config (default currency) from GET /config.

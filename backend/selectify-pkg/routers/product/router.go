@@ -15,9 +15,9 @@ func Register(r chi.Router) {
 	r.Route("/products", func(r chi.Router) {
 		r.Get("/", c.GetProducts)
 		r.Method(http.MethodGet, "/"+params.ProductIdParm, handlers.ProductHandler(c.GetProductById))
-		//r.MethodFunc(http.MethodGet, "/"+params.ProductPathParm, c.GetProductBySlug)
 
 		// variants
+		// GET /api/v1/products/{product_id}/variants GetVariantsForProduct
 		r.Method(http.MethodGet, "/"+params.ProductIdParm+"/variants", handlers.ProductHandler(c.GetVariantsForProduct))
 	})
 }

@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { apiUrl, API_PATHS, productById, productVariants } from "./config";
-import type { CartResponse } from "@/types/api/cart";
+import { normalizeCart, type CartResponse } from "@/types/api/cart";
 import type { ApiProduct } from "@/types/product";
 import type { ApiVariant } from "@/types/api/variant";
 import {
@@ -10,16 +10,6 @@ import {
   indexProductAndVariantFiles,
 } from "@/lib/cart/enrichCartImages";
 
-function normalizeCart(data: unknown): CartResponse | null {
-  if (!data || typeof data !== "object") return null;
-  const raw = data as Record<string, unknown>;
-  if (!Array.isArray(raw.items)) return null;
-  return {
-    items: raw.items as CartResponse["items"],
-    subtotal: typeof raw.subtotal === "number" ? raw.subtotal : 0,
-    item_count: typeof raw.item_count === "number" ? raw.item_count : 0,
-  };
-}
 
 async function fetchProductForCart(
   productId: number,
@@ -53,7 +43,7 @@ async function fetchVariantsForCart(
     if (!Array.isArray(raw)) return [];
     return raw.map((v) => ({
       ...v,
-      product_variant_attributes: v.product_variant_attributes ?? [],
+      product_variant_option_values: v.product_variant_option_values ?? [],
       files: v.files ?? [],
     }));
   } catch {

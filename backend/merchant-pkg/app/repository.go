@@ -9,6 +9,7 @@ type Repo struct {
 	ProductRepo         repo.ProductRepo
 	ProductFileRepo     repo.ProductFileRepo
 	ProductVariantsRepo repo.ProductVariantsRepo
+	ProductOptionsRepo  repo.ProductOptionsRepo
 	TxRepo              repo.TransactionRepo
 	UserRepo            repo.UserRepo
 	UserDeviceRepo      repo.UserDeviceRepo
@@ -18,13 +19,13 @@ type Repo struct {
 
 func NewRepository() *Repo {
 	r := new(Repo)
-
 	r.CountryRepo = repo.NewCountryRepo(appEnv.dbConn)
 	r.CategoryRepo = repo.NewCategoryRepo(appEnv.dbConn)
 	r.MerchantRepo = repo.NewMerchantRepo(appEnv.dbConn)
 	r.ProductRepo = repo.NewProductRepo(appEnv.dbConn)
 	r.ProductVariantsRepo = repo.NewProductVariantRepo(appEnv.dbConn)
 	r.ProductFileRepo = repo.NewProductFileRepo(appEnv.dbConn)
+	r.ProductOptionsRepo = repo.NewProductOptionsRepo(appEnv.dbConn)
 	r.TxRepo = repo.NewTransactionRepository(appEnv.dbConn)
 	r.UserRepo = repo.NewUserRepo(appEnv.dbConn)
 	r.UserDeviceRepo = repo.NewUserDeviceRepo(appEnv.dbConn)

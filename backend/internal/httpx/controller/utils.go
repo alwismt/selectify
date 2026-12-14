@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 
 	"alwis.dev/selectify/internal/logger"
 	"alwis.dev/selectify/internal/model"
@@ -67,4 +68,19 @@ func GetMultiPartFile(r *http.Request, key string, maxSize int64, requiredConten
 	}
 
 	return model.NewFileStream(file, contentType, header.Size), nil
+}
+
+func GetMultiPartFormUint64(r *http.Request, field string) (uint64, error) {
+	value := r.FormValue(field)
+	if value == "" {
+		_ = logger.Errorf(r.Context(), nil, "%s is required", field)
+		return 0, fmt.Errorf("%s is required", field)
+	}
+
+	n, err := strconv.ParseUint(value, 10, 64)
+	if err != nil {
+		_ = logger.Errorf(r.Context(), err, "%s value is invalid", field)
+		return 0, fmt.Errorf("%s value is invalid", field)
+	}
+	return n, nil
 }

@@ -4,7 +4,7 @@ import { apiUrl, API_PATHS, merchantProduct, merchantProductVariants } from "./c
 import type {
   MerchantApiProduct,
   MerchantApiProductVariant,
-  MerchantApiVariantAttribute,
+  MerchantApiVariantOptionValue,
   MerchantApiVariantFile,
 } from "@/types/merchantProduct";
 
@@ -77,16 +77,18 @@ export const getServerMerchantProduct = cache(async function getServerMerchantPr
   }
 });
 
-function isMerchantApiVariantAttribute(
+function isMerchantApiVariantOptionValue(
   value: unknown
-): value is MerchantApiVariantAttribute {
+): value is MerchantApiVariantOptionValue {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
   return (
-    typeof item.id === "number" &&
     typeof item.variant_id === "number" &&
+    typeof item.option_id === "number" &&
+    typeof item.option_value_id === "number" &&
     typeof item.name === "string" &&
-    typeof item.value === "string"
+    typeof item.value === "string" &&
+    typeof item.position === "number"
   );
 }
 
@@ -110,7 +112,7 @@ function isMerchantApiProductVariant(
 ): value is MerchantApiProductVariant {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
-  const attrs = item.product_variant_attributes;
+  const optionValues = item.product_variant_option_values;
   const files = item.files;
   return (
     typeof item.id === "number" &&
@@ -121,8 +123,8 @@ function isMerchantApiProductVariant(
     typeof item.updated_at === "string" &&
     typeof item.stock_quantity === "number" &&
     typeof item.reserved_quantity === "number" &&
-    Array.isArray(attrs) &&
-    attrs.every(isMerchantApiVariantAttribute) &&
+    Array.isArray(optionValues) &&
+    optionValues.every(isMerchantApiVariantOptionValue) &&
     Array.isArray(files) &&
     files.every(isMerchantApiVariantFile)
   );

@@ -26,6 +26,7 @@ var (
 	productRepo         repo.ProductRepo
 	productFileRepo     repo.ProductFileRepo
 	productVariantsRepo repo.ProductVariantsRepo
+	productOptionsRepo  repo.ProductOptionsRepo
 	transactionRepo     repo.TransactionRepo
 	userRepo            repo.UserRepo
 	userFileRepo        repo.UserFileRepo
@@ -53,6 +54,7 @@ func setupRepo() {
 	productRepo = repo.NewProductRepo(ts.DB)
 	productFileRepo = repo.NewProductFileRepo(ts.DB)
 	productVariantsRepo = repo.NewProductVariantRepo(ts.DB)
+	productOptionsRepo = repo.NewProductOptionsRepo(ts.DB)
 	transactionRepo = repo.NewTransactionRepository(ts.DB)
 	userRepo = repo.NewUserRepo(ts.DB)
 	userFileRepo = repo.NewUserFileRepo(ts.DB)

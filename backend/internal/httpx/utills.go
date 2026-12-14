@@ -1,30 +1,30 @@
 package httpx
 
 import (
-	"alwis.dev/selectify/internal/logger"
 	"encoding/json"
-	"io"
+	"errors"
 	"net/http"
+
+	"alwis.dev/selectify/internal/logger"
 )
 
-func MustDecodeJson(w http.ResponseWriter, r *http.Request, i interface{}) error {
-	ctx := r.Context()
+func MustDecodeJson(w http.ResponseWriter, r *http.Request, i any) error {
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
 
-	body, err := io.ReadAll(r.Body)
-	if err != nil {
-		_ = logger.Error(ctx, err, "failed to read body")
-		SendInvalidData(w)
-		return err
-	}
-	defer func() {
-		if err = r.Body.Close(); err != nil {
-			_ = logger.Error(ctx, err, "failed to close body")
+	if err := decoder.Decode(i); err != nil {
+		_ = logger.Error(r.Context(), err, "failed to decode body")
+
+		var typeErr *json.UnmarshalTypeError
+		if errors.As(err, &typeErr) {
+			field := typeErr.Field
+			message := "Invalid value"
+
+			_ = SendJson(w, http.StatusBadRequest, map[string]string{
+				field: message,
+			})
+			return err
 		}
-	}()
-
-	err = json.Unmarshal(body, i)
-	if err != nil {
-		_ = logger.Error(ctx, err, "failed to unmarshal body")
 		SendInvalidData(w)
 		return err
 	}

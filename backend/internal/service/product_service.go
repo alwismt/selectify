@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -53,11 +55,15 @@ func (s *productService) GetProductById(ctx context.Context, id uint) (*model.Pr
 }
 
 func (s *productService) GetProductFileByProductID(ctx context.Context, product *model.Product) (*model.Product, error) {
-	var err error = nil
-	product.ProductFile, err = s.productFileRepo.GetProductFileByProductID(ctx, product.ID)
+	productFile, err := s.productFileRepo.GetProductFileByProductID(ctx, product.ID)
 	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			product.ProductFile = nil
+			return product, nil
+		}
 		return nil, logger.Error(ctx, err, "error getting product file by product id")
 	}
+	product.ProductFile = productFile
 	return product, nil
 }
 

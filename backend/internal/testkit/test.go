@@ -3,15 +3,17 @@
 package testkit
 
 import (
-	"alwis.dev/selectify/internal/db"
-	"alwis.dev/selectify/internal/logger"
-	"alwis.dev/selectify/internal/program"
 	"context"
 	"errors"
-	"github.com/joho/godotenv"
 	"os"
 	"path/filepath"
 	"runtime"
+
+	"github.com/joho/godotenv"
+
+	"alwis.dev/selectify/internal/db"
+	"alwis.dev/selectify/internal/logger"
+	"alwis.dev/selectify/internal/program"
 )
 
 type TestSetup struct {
