@@ -1,0 +1,10 @@
+{
+  "description": "Shop featured products, browse categories and deals, save favorites, and manage orders and account details in one polished mobile shopping experience.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

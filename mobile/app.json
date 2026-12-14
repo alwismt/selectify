@@ -1,54 +1,53 @@
 {
   "expo": {
     "name": "Selectify",
-    "slug": "selectify",
+    "slug": "selectify-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
     "scheme": "selectify",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
+    "icon": "./assets/icon.png",
     "splash": {
-      "image": "./assets/images/splash.jpg",
+      "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
+      "backgroundColor": "#F5F3FF"
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.selectify.app"
+      "bundleIdentifier": "dev.alwis.selectify",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Allow Selectify to update your profile photo.",
+        "NSPhotoLibraryUsageDescription": "Allow Selectify to update your profile photo."
+      }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#ffffff",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#F5F3FF"
       },
-      "package": "com.selectify.app"
-    },
-    "web": {
-      "favicon": "./assets/favicon.png",
-      "bundler": "metro"
+      "package": "dev.alwis.selectify",
+      "usesCleartextTraffic": true
     },
     "plugins": [
       "expo-router",
+      "expo-secure-store",
+      "expo-font",
       [
-        "expo-splash-screen",
+        "@stripe/stripe-react-native",
         {
-          "image": "./assets/images/splash.jpg",
-          "imageWidth": 300,
-          "resizeMode": "contain",
-          "backgroundColor": "#ffffff"
+          "merchantIdentifier": "merchant.dev.alwis.selectify",
+          "enableGooglePay": true
         }
-      ],
-      "expo-status-bar",
-      "expo-secure-store"
+      ]
     ],
     "experiments": {
       "typedRoutes": true
     },
     "extra": {
-      "router": {}
+      "router": {
+        "origin": false
+      }
     }
   }
 }

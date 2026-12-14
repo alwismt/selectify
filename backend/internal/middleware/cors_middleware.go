@@ -2,11 +2,64 @@ package middleware
 
 import (
 	"net/http"
+	"os"
+	"strings"
+	"sync"
 
-	"alwis.dev/selectify/internal/httpx"
+	"alwis.dev/selectify/internal/program"
 )
 
-const allowedOrigin = "https://selectify.alwis.dev"
+var (
+	defaultAllowedOrigins = []string{
+		"https://selectify.alwis.dev",
+		"https://selectify.ewisnet.com",
+		"http://localhost:3000",
+	}
+
+	allowedOriginsOnce sync.Once
+	allowedOrigins     map[string]struct{}
+)
+
+func loadAllowedOrigins() map[string]struct{} {
+	allowedOriginsOnce.Do(func() {
+		origins := defaultAllowedOrigins
+
+		if envOrigins := corsAllowedOriginsFromEnv(); envOrigins != "" {
+			parts := strings.Split(envOrigins, ",")
+			parsed := make([]string, 0, len(parts))
+			for _, part := range parts {
+				origin := strings.TrimSpace(part)
+				if origin != "" {
+					parsed = append(parsed, origin)
+				}
+			}
+			if len(parsed) > 0 {
+				origins = parsed
+			}
+		}
+
+		allowedOrigins = make(map[string]struct{}, len(origins))
+		for _, origin := range origins {
+			allowedOrigins[origin] = struct{}{}
+		}
+	})
+	return allowedOrigins
+}
+
+func corsAllowedOriginsFromEnv() string {
+	prefix := program.AppPrefix
+	if prefix == "" {
+		prefix = "API"
+	}
+	if v := os.Getenv(prefix + "_CORS_ALLOWED_ORIGINS"); v != "" {
+		return v
+	}
+	// Fall back to API_ prefix for merchant/payment when only that is set.
+	if prefix != "API" {
+		return os.Getenv("API_CORS_ALLOWED_ORIGINS")
+	}
+	return ""
+}
 
 func CORSMiddleware() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
@@ -18,17 +71,11 @@ func CORSMiddleware() func(http.Handler) http.Handler {
 					http.Error(w, "CORS: Origin not allowed", http.StatusForbidden)
 					return
 				}
-
-				w.Header().Set("Access-Control-Allow-Origin", origin)
-				w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With")
-				w.Header().Set("Access-Control-Allow-Credentials", "true")
-				w.Header().Set("Access-Control-Max-Age", "3600")
-				w.Header().Set("Vary", "Origin")
+				setCORSHeaders(w, origin)
 			}
 
-			// Handle preflight
 			if r.Method == http.MethodOptions {
-				_ = httpx.SendJson(w, http.StatusForbidden, nil)
+				w.WriteHeader(http.StatusNoContent)
 				return
 			}
 
@@ -37,6 +84,22 @@ func CORSMiddleware() func(http.Handler) http.Handler {
 	}
 }
 
+func setCORSHeaders(w http.ResponseWriter, origin string) {
+	w.Header().Set("Access-Control-Allow-Origin", origin)
+	w.Header().Set("Access-Control-Allow-Headers", "Accept, Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization, X-API-Token, X-Requested-With")
+	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
+	w.Header().Set("Access-Control-Allow-Credentials", "true")
+	w.Header().Set("Access-Control-Max-Age", "3600")
+	w.Header().Set("Vary", "Origin")
+}
+
 func isAllowedOrigin(origin string) bool {
-	return origin == allowedOrigin
+	_, ok := loadAllowedOrigins()[origin]
+	return ok
+}
+
+// resetAllowedOriginsForTest clears the cached allowlist so tests can change env.
+func resetAllowedOriginsForTest() {
+	allowedOriginsOnce = sync.Once{}
+	allowedOrigins = nil
 }

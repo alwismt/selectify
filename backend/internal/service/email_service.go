@@ -78,7 +78,7 @@ func (s *emailService) SendTemplate(ctx context.Context, msg TemplateMessage) er
 	//if err != nil {
 	//	return logger.Error(ctx, err, "failed to render email template")
 	//}
-
+	//
 	//return s.Send(ctx, EmailMessage{
 	//	To:       msg.To,
 	//	Subject:  msg.Subject,

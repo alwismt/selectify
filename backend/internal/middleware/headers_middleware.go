@@ -22,7 +22,7 @@ func HeadersMiddleware() func(http.Handler) http.Handler {
 
 			headers.Set("X-Robots-Tag", "noindex, nofollow")
 
-			headers.Set("Access-Control-Allow-Origin", "https://*.alwis.dev")
+			headers.Set("Access-Control-Allow-Origin", "https://*.ewisnet.com")
 			headers.Set("Vary", "Origin")
 			headers.Set("Access-Control-Allow-Credentials", "true")
 			headers.Set("Access-Control-Allow-Headers", "Accept, Content-Type, Content-Length, Accept-Encoding, X-CSRF-Token, Authorization, X-API-Token")

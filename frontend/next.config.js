@@ -23,6 +23,7 @@ const nextConfig = {
   transpilePackages: ["@selectify/shared"],
   allowedDevOrigins: [
     "selectify.alwis.dev",
+    "selectify.ewisnet.com",
     "localhost:3000",
   ],
   images: {

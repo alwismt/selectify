@@ -1,42 +1,43 @@
+import {
+  DMSans_400Regular,
+  DMSans_500Medium,
+  DMSans_700Bold,
+  DMSans_800ExtraBold,
+} from '@expo-google-fonts/dm-sans';
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { StatusBar } from 'expo-status-bar';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { AppProviders } from '@/providers/AppProviders';
+import { colors } from '@/theme';
 
-import { QueryProvider } from '@/providers/QueryProvider';
-
-SplashScreen.preventAutoHideAsync().catch(() => {
-  // Splash may already be hidden in some environments
-});
+SplashScreen.preventAutoHideAsync().catch(() => undefined);
 
 export default function RootLayout() {
+  const [loaded] = useFonts({
+    DMSans_400Regular,
+    DMSans_500Medium,
+    DMSans_700Bold,
+    DMSans_800ExtraBold,
+  });
+
   useEffect(() => {
-    SplashScreen.hideAsync().catch(() => {
-      // Ignore if splash was already hidden
-    });
-  }, []);
+    if (loaded) SplashScreen.hideAsync().catch(() => undefined);
+  }, [loaded]);
+
+  if (!loaded) return null;
 
   return (
-    <SafeAreaProvider>
-      <QueryProvider>
-        <StatusBar style="dark" />
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen
-            name="search"
-            options={{ headerShown: true, title: 'Search' }}
-          />
-          <Stack.Screen
-            name="product/[id]"
-            options={{ headerShown: true, title: 'Product' }}
-          />
-          <Stack.Screen
-            name="categories/[slug]"
-            options={{ headerShown: true, title: 'Category' }}
-          />
-        </Stack>
-      </QueryProvider>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.white }}>
+      <SafeAreaProvider>
+        <AppProviders>
+          <StatusBar style="dark" />
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.white } }} />
+        </AppProviders>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
